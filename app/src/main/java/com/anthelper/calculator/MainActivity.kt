@@ -137,7 +137,6 @@ fun CalculatorScreen() {
             Spacer(Modifier.height(10.dp))
 
             Label("Уровень (Тир)")
-            // сетка тиров
             for (row in 0..2) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (col in 0..4) {
@@ -283,7 +282,7 @@ fun Dropdown(items: List<String>, selected: String, onSelect: (String) -> Unit) 
 }
 
 @Composable
-fun ModeBtn(id: String, label: String, active: Boolean, onClick: () -> Unit) {
+fun RowScope.ModeBtn(id: String, label: String, active: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .weight(1f)
