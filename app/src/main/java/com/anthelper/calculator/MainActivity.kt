@@ -141,9 +141,9 @@ fun CalculatorScreen() {
             Spacer(Modifier.height(10.dp))
             Label("Режим расчёта")
             Row {
-                ModeBtn("time", "По времени", mode == "time") { mode = "time" }
+                ModeBtn("time", "По времени", mode == "time", Modifier.weight(1f)) { mode = "time" }
                 Spacer(Modifier.width(8.dp))
-                ModeBtn("buff", "По бафу", mode == "buff") { mode = "buff" }
+                ModeBtn("buff", "По бафу", mode == "buff", Modifier.weight(1f)) { mode = "buff" }
             }
             Spacer(Modifier.height(10.dp))
             if (mode == "time") { Label("Ускорения (часов)"); Input(hours) { hours = it } }
@@ -201,7 +201,7 @@ fun CalculatorScreen() {
 // ============================================================
 // ЭКРАН 2: МУРАВЬИ В ЛОВУШКЕ
 // ============================================================
-data class TrapCell(val row: Int, val col: Int, val type: String, val opened: Boolean)
+data class TrapCell(val row: Int, val col: Int, val opened: Boolean)
 data class SchemeLine(val type: String, val index: Int)
 data class Scheme(val id: Int, val name: String, val lines: List<SchemeLine>, val keyCells: List<Pair<Int, Int>>)
 
@@ -221,7 +221,8 @@ const val MAX_MOVES = 16
 
 @Composable
 fun TrapScreen() {
-    var board by remember { mutableStateOf(createNewBoard("avoid")) }
+    // board — плоский список 25 клеток
+    var board by remember { mutableStateOf(createNewBoardFlat()) }
     var mode by remember { mutableStateOf("avoid") }
     var moves by remember { mutableStateOf(0) }
     var gameOver by remember { mutableStateOf(false) }
@@ -230,36 +231,35 @@ fun TrapScreen() {
     var scheme by remember { mutableStateOf<Scheme?>(null) }
     var showInstr by remember { mutableStateOf(false) }
 
-    fun lines(): List<SchemeLine> {
+    fun lineCells(line: SchemeLine): List<Pair<Int, Int>> = when (line.type) {
+        "horizontal" -> (0 until 5).map { line.index to it }
+        "vertical" -> (0 until 5).map { it to line.index }
+        "diagonal" -> if (line.index == 1) (0 until 5).map { it to it } else (0 until 5).map { it to (4 - it) }
+        else -> emptyList()
+    }
+    fun allLines(): List<SchemeLine> {
         val out = mutableListOf<SchemeLine>()
         for (r in 0 until 5) out.add(SchemeLine("horizontal", r))
         for (c in 0 until 5) out.add(SchemeLine("vertical", c))
         out.add(SchemeLine("diagonal", 1)); out.add(SchemeLine("diagonal", 2))
         return out
     }
-    fun cellsOf(line: SchemeLine): List<Pair<Int, Int>> = when (line.type) {
-        "horizontal" -> (0 until 5).map { line.index to it }
-        "vertical" -> (0 until 5).map { it to line.index }
-        "diagonal" -> if (line.index == 1) (0 until 5).map { it to it } else (0 until 5).map { it to (4 - it) }
-        else -> emptyList()
-    }
-    fun isOpened(b: List<TrapCell>, r: Int, c: Int) = b[r][c].opened
-    fun countOpenedInLine(b: List<TrapCell>, line: SchemeLine) = cellsOf(line).count { isOpened(b, it.first, it.second) }
+    fun idx(r: Int, c: Int) = r * 5 + c
+    fun isOpen(b: List<TrapCell>, r: Int, c: Int) = b[idx(r, c)].opened
 
     fun computeHint(b: List<TrapCell>, m: String, compLines: List<SchemeLine>, curScheme: Scheme?): Pair<Int, Int>? {
         val unopened = mutableListOf<Pair<Int, Int>>()
-        for (r in 0 until 5) for (c in 0 until 5) if (!b[r][c].opened) unopened.add(r to c)
+        for (r in 0 until 5) for (c in 0 until 5) if (!isOpen(b, r, c)) unopened.add(r to c)
         if (unopened.isEmpty()) return null
         var best: Pair<Int, Int>? = null
         var bestScore = Double.NEGATIVE_INFINITY
         for ((r, c) in unopened) {
             var score = 0.0
-            val all = lines()
             if (m == "avoid") {
-                for (ln in all) {
-                    val cs = cellsOf(ln)
+                for (ln in allLines()) {
+                    val cs = lineCells(ln)
                     if (cs.contains(r to c)) {
-                        val op = countOpenedInLine(b, ln)
+                        val op = cs.count { isOpen(b, it.first, it.second) }
                         if (op >= 2) score += op * 10
                         if (op >= 4) score += 100
                         if (compLines.any { it.type == ln.type && it.index == ln.index }) score += 1000
@@ -271,10 +271,10 @@ fun TrapScreen() {
                 val isEdge = (r == 0 || r == 4 || c == 0 || c == 4) && !isCorner
                 if (isEdge) score -= 5
             } else {
-                for (ln in all) {
-                    val cs = cellsOf(ln)
+                for (ln in allLines()) {
+                    val cs = lineCells(ln)
                     if (cs.contains(r to c)) {
-                        val op = countOpenedInLine(b, ln)
+                        val op = cs.count { isOpen(b, it.first, it.second) }
                         if (op == 4) score += 100000
                         else if (op == 3) score += 10000
                         else if (op == 2) score += 1000
@@ -290,13 +290,12 @@ fun TrapScreen() {
     }
 
     fun recalc(b: List<TrapCell>): List<SchemeLine> {
-        val newLines = mutableListOf<SchemeLine>()
-        val all = lines()
-        for (ln in all) {
-            if (completedLines.any { it.type == ln.type && it.index == ln.index }) continue
-            if (countOpenedInLine(b, ln) >= 5) newLines.add(ln)
+        val merged = completedLines.toMutableList()
+        for (ln in allLines()) {
+            if (merged.any { it.type == ln.type && it.index == ln.index }) continue
+            if (lineCells(ln).count { isOpen(b, it.first, it.second) } >= 5) merged.add(ln)
         }
-        return completedLines + newLines
+        return merged
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
@@ -309,7 +308,7 @@ fun TrapScreen() {
             for (r in 0 until 5) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (c in 0 until 5) {
-                        val cell = board[r][c]
+                        val cell = board[idx(r, c)]
                         val isHint = hint == (r to c)
                         Box(
                             modifier = Modifier.weight(1f).aspectRatio(1f)
@@ -317,18 +316,21 @@ fun TrapScreen() {
                                 .border(if (isHint) 3.dp else 2.dp, if (isHint) Amber else LineStrong, RoundedCornerShape(10.dp))
                                 .clickable {
                                     if (!gameOver && moves < MAX_MOVES) {
-                                        if (cell.opened) {
-                                            val nb = board.map { it.map { it.copy() } }
-                                            nb[r][c] = nb[r][c].copy(opened = false)
-                                            board = nb; moves -= 1; completedLines = emptyList()
+                                        val nb = board.toMutableList()
+                                        val cur = nb[idx(r, c)]
+                                        if (cur.opened) {
+                                            nb[idx(r, c)] = cur.copy(opened = false)
+                                            moves -= 1
+                                            completedLines = emptyList()
+                                            board = nb
                                             hint = computeHint(nb, mode, emptyList(), scheme)
                                         } else {
-                                            val nb = board.map { it.map { it.copy() } }
-                                            nb[r][c] = nb[r][c].copy(opened = true)
-                                            board = nb; moves += 1
+                                            nb[idx(r, c)] = cur.copy(opened = true)
+                                            moves += 1
                                             val merged = recalc(nb)
                                             val newLines = merged.size > completedLines.size
                                             completedLines = merged
+                                            board = nb
                                             if (mode == "avoid" && newLines) gameOver = true
                                             if (moves >= MAX_MOVES) gameOver = true
                                             hint = computeHint(nb, mode, merged, scheme)
@@ -345,13 +347,15 @@ fun TrapScreen() {
 
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModeBtn("avoid", "Избегать", mode == "avoid") {
-                mode = "avoid"; board = createNewBoard(mode); moves = 0; gameOver = false; completedLines = emptyList(); scheme = null
+            ModeBtn("avoid", "Избегать", mode == "avoid", Modifier.weight(1f)) {
+                mode = "avoid"; board = createNewBoardFlat(); moves = 0; gameOver = false
+                completedLines = emptyList(); scheme = null
                 hint = computeHint(board, mode, emptyList(), null)
             }
-            ModeBtn("create", "Создать", mode == "create") {
-                mode = "create"; board = createNewBoard(mode); moves = 0; gameOver = false; completedLines = emptyList()
-                scheme = WINNING_SCHEMES.random(); hint = computeHint(board, mode, emptyList(), scheme)
+            ModeBtn("create", "Создать", mode == "create", Modifier.weight(1f)) {
+                mode = "create"; board = createNewBoardFlat(); moves = 0; gameOver = false
+                completedLines = emptyList(); scheme = WINNING_SCHEMES.random()
+                hint = computeHint(board, mode, emptyList(), scheme)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -359,7 +363,7 @@ fun TrapScreen() {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("Новая игра", Amber, Modifier.weight(1f)) {
-                board = createNewBoard(mode); moves = 0; gameOver = false; completedLines = emptyList()
+                board = createNewBoardFlat(); moves = 0; gameOver = false; completedLines = emptyList()
                 scheme = if (mode == "create") WINNING_SCHEMES.random() else null
                 hint = computeHint(board, mode, emptyList(), scheme)
             }
@@ -386,26 +390,14 @@ fun TrapScreen() {
     }
 }
 
-fun createNewBoard(mode: String): List<List<TrapCell>> {
-    val strategic = setOf(2 to 2, 1 to 2, 2 to 1, 2 to 3, 3 to 2, 0 to 0, 0 to 4, 4 to 0, 4 to 4, 0 to 2, 2 to 0, 2 to 4, 4 to 2)
-    val b = mutableListOf<List<TrapCell>>()
-    for (r in 0 until 5) {
-        val row = mutableListOf<TrapCell>()
-        for (c in 0 until 5) {
-            val rnd = Math.random()
-            val type = if (mode == "create") {
-                if (strategic.contains(r to c)) { if (rnd < 0.8) "ant" else if (rnd < 0.95) "trap" else "empty" }
-                else { if (rnd < 0.5) "ant" else if (rnd < 0.8) "trap" else "empty" }
-            } else { if (rnd < 0.3) "ant" else if (rnd < 0.5) "trap" else "empty" }
-            row.add(TrapCell(r, c, type, false))
-        }
-        b.add(row)
-    }
+fun createNewBoardFlat(): List<TrapCell> {
+    val b = mutableListOf<TrapCell>()
+    for (r in 0 until 5) for (c in 0 until 5) b.add(TrapCell(r, c, false))
     return b
 }
 
 // ============================================================
-// ЭКРАН 3: ЦВЕТОЧНАЯ ДОСКА (без ИИ — перебор/эвристика)
+// ЭКРАН 3: ЦВЕТОЧНАЯ ДОСКА (без ИИ)
 // ============================================================
 data class FlowerCombo(
     val id: Int, val type: String, val colors: List<String>, val length: Int,
@@ -470,14 +462,11 @@ val presetBoards = mapOf(
 
 @Composable
 fun FlowerScreen() {
-    var board by remember { mutableStateOf(List(35) { null as String? }) }
+    var board by remember { mutableStateOf(List<String?>(35) { null }) }
     var soldierType by remember { mutableStateOf("scout") }
-    var mode by remember { mutableStateOf("combos") }
-    var counts by remember { mutableStateOf(mapOf("white" to 0, "blue" to 0, "purple" to 0, "yellow" to 0, "red" to 0)) }
 
-    fun colorOf(id: String) = flowerColors.find { it.first == id } ?: flowerColors[0]
+    fun colorOf(id: String): Triple<String, String, Color> = flowerColors.firstOrNull { it.first == id } ?: flowerColors[0]
 
-    // Поиск комбинаций на доске (без ИИ)
     fun findCombos(b: List<String?>): List<Pair<FlowerCombo, List<Int>>> {
         val found = mutableListOf<Pair<FlowerCombo, List<Int>>>()
         val lengths = flowerCombinations.map { it.length }.distinct().sortedDescending()
@@ -516,7 +505,6 @@ fun FlowerScreen() {
         }
         Spacer(Modifier.height(10.dp))
 
-        // Поле 5x7
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             for (r in 0 until 5) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -544,8 +532,6 @@ fun FlowerScreen() {
         }
 
         Spacer(Modifier.height(12.dp))
-
-        // Тип войск
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (t in listOf("scout", "fighter", "shooter")) {
                 val label = when (t) { "scout" -> "Разведчик"; "fighter" -> "Боец"; else -> "Стрелок" }
@@ -553,11 +539,8 @@ fun FlowerScreen() {
             }
         }
         Spacer(Modifier.height(8.dp))
-
-        // Кнопки действий
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("Найти", Amber, Modifier.weight(1f)) {
-                // Простой перебор: ставим пресет для выбранного типа как лучшую эвристику
                 val p = presetBoards[soldierType] ?: presetBoards["scout"]!!
                 board = p.flatten()
             }
@@ -567,11 +550,9 @@ fun FlowerScreen() {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Btn("Сбросить", LineStrong, Modifier.fillMaxWidth()) { board = List(35) { null } }
+        Btn("Сбросить", LineStrong, Modifier.fillMaxWidth()) { board = List<String?>(35) { null } }
 
         Spacer(Modifier.height(12.dp))
-
-        // Найденные комбинации
         CardBox("Найденные комбинации (${uniqueIds.size})") {
             if (uniqueIds.isEmpty()) {
                 Text("Пока пусто. Ставьте цветы или нажмите «Найти».", color = Muted, fontSize = 13.sp)
