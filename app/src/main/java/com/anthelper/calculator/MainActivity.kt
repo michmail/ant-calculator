@@ -25,7 +25,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
-// ============ ЦВЕТА (как на сайте) ============
+// ============ ЦВЕТА ============
 val Panel = Color(0xFF16150E)
 val Panel2 = Color(0xFF1C1A10)
 val Panel3 = Color(0xFF24221A)
@@ -238,6 +238,7 @@ const val MAX_MOVES = 16
 
 @Composable
 fun TrapScreen() {
+    // ИСПРАВЛЕНИЕ: массив вместо List<List<...>>, чтобы можно было менять клетки
     var board by remember { mutableStateOf(createNewBoard("avoid")) }
     var mode by remember { mutableStateOf("avoid") }
     var moves by remember { mutableStateOf(0) }
@@ -262,19 +263,18 @@ fun TrapScreen() {
         else -> emptyList()
     }
 
-    fun isOpened(b: List<TrapCell>, r: Int, c: Int) = b[r][c].opened
+    fun countOpenedInLine(b: Array<Array<TrapCell>>, line: SchemeLine) =
+        cellsOf(line).count { b[it.first][it.second].opened }
 
-    fun countOpenedInLine(b: List<TrapCell>, line: SchemeLine) = cellsOf(line).count { isOpened(b, it.first, it.second) }
-
-    fun computeHint(b: List<TrapCell>, m: String, compLines: List<SchemeLine>, curScheme: Scheme?): Pair<Int, Int>? {
+    fun computeHint(b: Array<Array<TrapCell>>, m: String, compLines: List<SchemeLine>, curScheme: Scheme?): Pair<Int, Int>? {
         val unopened = mutableListOf<Pair<Int, Int>>()
         for (r in 0 until 5) for (c in 0 until 5) if (!b[r][c].opened) unopened.add(r to c)
         if (unopened.isEmpty()) return null
         var best: Pair<Int, Int>? = null
         var bestScore = Double.NEGATIVE_INFINITY
+        val all = lines()
         for ((r, c) in unopened) {
             var score = 0.0
-            val all = lines()
             if (m == "avoid") {
                 for (ln in all) {
                     val cs = cellsOf(ln)
@@ -309,15 +309,13 @@ fun TrapScreen() {
         return best
     }
 
-    fun recalc(b: List<TrapCell>): Pair<List<SchemeLine>, List<SchemeLine>> {
-        val newLines = mutableListOf<SchemeLine>()
-        val all = lines()
-        for (ln in all) {
-            if (completedLines.any { it.type == ln.type && it.index == ln.index }) continue
-            if (countOpenedInLine(b, ln) >= 5) newLines.add(ln)
+    fun recalc(b: Array<Array<TrapCell>>): List<SchemeLine> {
+        val merged = completedLines.toMutableList()
+        for (ln in lines()) {
+            if (merged.any { it.type == ln.type && it.index == ln.index }) continue
+            if (countOpenedInLine(b, ln) >= 5) merged.add(ln)
         }
-        val merged = completedLines + newLines
-        return merged to newLines
+        return merged
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
@@ -326,38 +324,34 @@ fun TrapScreen() {
         Text("Ходы: $moves/$MAX_MOVES   Линии: ${completedLines.size}/5", color = Ink2, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
 
-        // Поле 5x5
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             for (r in 0 until 5) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (c in 0 until 5) {
                         val cell = board[r][c]
-                        val isHint = hint == r to c
+                        val isHint = hint == (r to c)
                         Box(
                             modifier = Modifier.weight(1f).aspectRatio(1f)
                                 .background(if (cell.opened) Panel3 else Panel2, RoundedCornerShape(10.dp))
-                                .border(
-                                    if (isHint) 3.dp else 2.dp,
-                                    if (isHint) Amber else LineStrong,
-                                    RoundedCornerShape(10.dp)
-                                )
+                                .border(if (isHint) 3.dp else 2.dp, if (isHint) Amber else LineStrong, RoundedCornerShape(10.dp))
                                 .clickable {
                                     if (!gameOver && moves < MAX_MOVES) {
+                                        // ИСПРАВЛЕНИЕ: копируем массив и меняем клетку
+                                        val nb = Array(5) { rr -> Array(5) { cc -> board[rr][cc] } }
                                         if (cell.opened) {
-                                            val nb = board.map { it.map { it.copy() } }
                                             nb[r][c] = nb[r][c].copy(opened = false)
                                             board = nb
                                             moves -= 1
                                             completedLines = emptyList()
                                             hint = computeHint(nb, mode, emptyList(), scheme)
                                         } else {
-                                            val nb = board.map { it.map { it.copy() } }
                                             nb[r][c] = nb[r][c].copy(opened = true)
                                             board = nb
                                             moves += 1
-                                            val (merged, newLines) = recalc(nb)
+                                            val merged = recalc(nb)
+                                            val newLines = merged.size > completedLines.size
                                             completedLines = merged
-                                            if (mode == "avoid" && newLines.isNotEmpty()) gameOver = true
+                                            if (mode == "avoid" && newLines) gameOver = true
                                             if (moves >= MAX_MOVES) gameOver = true
                                             hint = computeHint(nb, mode, merged, scheme)
                                         }
@@ -375,28 +369,26 @@ fun TrapScreen() {
 
         Spacer(Modifier.height(14.dp))
 
-        // Режим
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModeBtn("avoid", "Избегать", mode == "avoid") {
-                if (moves > 0 && mode != "avoid") { /* подтверждение упрощено */ }
-                mode = "avoid"; board = createNewBoard(mode); moves = 0; gameOver = false; completedLines = emptyList(); scheme = null
+                mode = "avoid"; board = createNewBoard(mode); moves = 0; gameOver = false
+                completedLines = emptyList(); scheme = null
                 hint = computeHint(board, mode, emptyList(), null)
             }
             ModeBtn("create", "Создать", mode == "create") {
-                mode = "create"; board = createNewBoard(mode); moves = 0; gameOver = false; completedLines = emptyList()
-                scheme = WINNING_SCHEMES.random()
+                mode = "create"; board = createNewBoard(mode); moves = 0; gameOver = false
+                completedLines = emptyList(); scheme = WINNING_SCHEMES.random()
                 hint = computeHint(board, mode, emptyList(), scheme)
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
             if (mode == "avoid") "Цель: не собрать ни одной линии из 5 клеток."
-            else "Цель: собрать 5 линий из 5 клеток по одной из 8 схем. Схема: ${scheme?.name ?: ""}",
+            else "Цель: собрать 5 линий из 5 клеток. Схема: ${scheme?.name ?: ""}",
             color = Ink2, fontSize = 13.sp
         )
         Spacer(Modifier.height(10.dp))
 
-        // Кнопки
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("Новая игра", Amber, Modifier.weight(1f)) {
                 board = createNewBoard(mode); moves = 0; gameOver = false; completedLines = emptyList()
@@ -425,9 +417,9 @@ fun TrapScreen() {
             text = {
                 Text(
                     "Поле 5×5, 16 ходов.\n\n" +
-                    "Режим «Избегать»: не собрать ни одной линии из 5 клеток (по горизонтали, вертикали или диагонали).\n\n" +
+                    "Режим «Избегать»: не собрать ни одной линии из 5 клеток.\n\n" +
                     "Режим «Создать»: собрать 5 линий из 5 клеток по одной из 8 схем.\n\n" +
-                    "Подсказка: подсвечивает клетку — безопасную в «Избегать» или приближающую к схеме в «Создать».",
+                    "Подсказка подсвечивает клетку: безопасную или приближающую к схеме.",
                     color = Ink2
                 )
             },
@@ -436,16 +428,15 @@ fun TrapScreen() {
     }
 }
 
-fun createNewBoard(mode: String): List<List<TrapCell>> {
+// ИСПРАВЛЕНИЕ: возвращаем Array<Array<TrapCell>>
+fun createNewBoard(mode: String): Array<Array<TrapCell>> {
     val strategic = setOf(
         2 to 2, 1 to 2, 2 to 1, 2 to 3, 3 to 2,
         0 to 0, 0 to 4, 4 to 0, 4 to 4,
         0 to 2, 2 to 0, 2 to 4, 4 to 2
     )
-    val b = mutableListOf<List<TrapCell>>()
-    for (r in 0 until 5) {
-        val row = mutableListOf<TrapCell>()
-        for (c in 0 until 5) {
+    return Array(5) { r ->
+        Array(5) { c ->
             val rnd = Math.random()
             val type = if (mode == "create") {
                 if (strategic.contains(r to c)) { if (rnd < 0.8) "ant" else if (rnd < 0.95) "trap" else "empty" }
@@ -453,11 +444,9 @@ fun createNewBoard(mode: String): List<List<TrapCell>> {
             } else {
                 if (rnd < 0.3) "ant" else if (rnd < 0.5) "trap" else "empty"
             }
-            row.add(TrapCell(r, c, type, false))
+            TrapCell(r, c, type, false)
         }
-        b.add(row)
     }
-    return b
 }
 
 // ============================================================
