@@ -1,0 +1,313 @@
+package ru.antlegion.helper.ui;
+
+import ru.antlegion.helper.core.CalcTexts;
+import ru.antlegion.helper.core.TetraTexts;
+
+/**
+ * Оболочка приложения: шапка, главный экран, настройки и переходы между инструментами.
+ * Одна и та же оболочка работает и в окне приложения, и в плавающей панели МОД.
+ */
+public final class Shell implements Ui.Screen {
+    /** Что оболочке нужно от Android (разное для окна приложения и панели МОД). */
+    public interface Platform {
+        boolean isOverlay();
+
+        void openUrl(String url);
+
+        void toast(String text);
+
+        boolean modRunning();
+
+        boolean overlayAllowed();
+
+        /** Запустить МОД (в окне приложения: проверить разрешения, запустить сервис, свернуться). */
+        void modStart();
+
+        void modStop();
+
+        /** Панель МОД: свернуть в шарик. */
+        void collapse();
+
+        void requestOverlayPermission();
+
+        void requestBatterySettings();
+
+        String version();
+    }
+
+    public static final int HOME = 0, CALC = 1, TETRA = 2, SETTINGS = 3;
+    public static final float HEADER_H = 50f;
+
+    private final AppCore core;
+    private final Platform pf;
+    private final CalcScreen calc;
+    private final TetraScreen tetra;
+    public int screen = HOME;
+    private boolean backReq;
+    private String lastSettings = "";
+
+    public Shell(AppCore core, Platform pf) {
+        this.core = core;
+        this.pf = pf;
+        this.calc = new CalcScreen(core);
+        this.tetra = new TetraScreen(core);
+        lastSettings = core.settings.encode();
+    }
+
+    public TetraScreen tetraScreen() {
+        return tetra;
+    }
+
+    public void open(int s) {
+        screen = s;
+    }
+
+    private boolean childModal() {
+        return screen == CALC ? calc.modalOpen() : screen == TETRA ? tetra.modalOpen() : false;
+    }
+
+    /** Можно ли «вернуться» внутри оболочки (закрыть окно или уйти на главный экран). */
+    public boolean canGoBack() {
+        return screen != HOME || childModal();
+    }
+
+    public void requestBack() {
+        backReq = true;
+        core.invalidate();
+    }
+
+    private static final String[][] TOOLS = {
+        {"Калькулятор постройки войск", "Продвинутый калькулятор", "Тестирование",
+            "Прокачивайте войска без лишних трат: ресурсы и ускорения для закрытия бафа на пне.", "1"},
+        {"Мудрость муравьёв: тетрамино", "Тактическая игра", "Готово",
+            "Собирайте тетрамино, просчитывайте ходы и тренируйте тактическое мышление.", "2"},
+        {"Муравьи в ловушке", "Тактическая игра", "Скоро", "Соберите линии из пяти клеток и избегайте ловушек.", "0"},
+        {"Цветочная доска", "Конструктор узоров", "Скоро", "Находите сильные комбинации и расставляйте цветы на доске.", "0"},
+        {"Наследия Ant Legion", "Справочник наследий", "Скоро", "Подберите наследия под свою армию: поиск, фильтры, ориентиры.", "0"},
+        {"AI-помощник приключений", "AI-помощник прохождения", "Скоро", "Подсказки лучшего хода в «Приключениях».", "0"},
+        {"Сортировка колб", "Головоломка", "В разработке", "Разливайте цвета по колбам и находите идеальную последовательность.", "0"},
+        {"Уничтожение блоков", "Головоломка", "В разработке", "Планируйте расширение на поле из шестиугольных плит.", "0"},
+        {"Симулятор получения наследий", "Симулятор", "В разработке", "Какие наследия можно получить в Пещере развития.", "0"},
+    };
+
+    // ------------------------------------------------------------------ кадр
+
+    @Override
+    public void frame(Ui ui) {
+        if (backReq) {
+            backReq = false;
+            if (screen == CALC && calc.modalOpen()) calc.closeModal(ui);
+            else if (screen == TETRA && tetra.modalOpen()) tetra.closeModal();
+            else if (screen != HOME) screen = HOME;
+        }
+        boolean overlay = pf.isOverlay();
+        if (overlay) {
+            ui.fillRRect(0, 0, ui.W, ui.H, 18f, Theme.BG);
+            ui.strokeRRect(0.75f, 0.75f, ui.W - 1.5f, ui.H - 1.5f, 18f, 1.5f, Theme.LINE_STRONG);
+        } else {
+            ui.fillRect(0, 0, ui.W, ui.H, Theme.BG);
+        }
+        header(ui, overlay);
+        ui.x = 12;
+        ui.w = ui.W - 24;
+        ui.y = HEADER_H + 4;
+        ui.enabled = true;
+        switch (screen) {
+            case CALC: calc.frame(ui); break;
+            case TETRA: tetra.frame(ui); break;
+            case SETTINGS: settings(ui); break;
+            default: home(ui); break;
+        }
+        String sig = core.settings.encode();
+        if (!sig.equals(lastSettings)) {
+            lastSettings = sig;
+            core.invalidate();
+        }
+    }
+
+    private String title() {
+        switch (screen) {
+            case CALC: return "Калькулятор войск";
+            case TETRA: return "Тетрамино";
+            case SETTINGS: return "Настройки МОД";
+            default: return Config.APP_NAME;
+        }
+    }
+
+    private void header(Ui ui, boolean overlay) {
+        boolean on = !childModal();
+        ui.fillRect(overlay ? 2 : 0, overlay ? 2 : 0, ui.W - (overlay ? 4 : 0), HEADER_H - (overlay ? 2 : 0), Theme.PANEL);
+        ui.fillRect(0, HEADER_H - 1, ui.W, 1f, Theme.LINE);
+        float bs = 40f, by = (HEADER_H - bs) / 2f + (overlay ? 1 : 0);
+        float left = 8f;
+        if (screen != HOME) {
+            if (ui.btn(left, by, bs, bs, null, Icons.BACK, Ui.GHOST, on, false, Ui.T_BODY)) screen = HOME;
+        } else {
+            ui.fillCircle(left + bs / 2f, HEADER_H / 2f, 17f, Theme.AMBER);
+            Icons.ant(ui, left + bs / 2f, HEADER_H / 2f, 26f, Theme.ON_AMBER);
+        }
+        left += bs + 4;
+        float right = ui.W - 8f;
+        if (overlay) {
+            right -= bs;
+            if (ui.btn(right, by, bs, bs, null, Icons.POWER, Ui.GHOST, on, false, Ui.T_BODY)) pf.modStop();
+            right -= bs;
+            if (ui.btn(right, by, bs, bs, null, Icons.COLLAPSE, Ui.GHOST, on, false, Ui.T_BODY)) pf.collapse();
+            right -= bs;
+            boolean big = core.settings.panelSize >= 2;
+            if (ui.btn(right, by, bs, bs, null, big ? Icons.SHRINK : Icons.EXPAND, Ui.GHOST, on, false, Ui.T_BODY)) {
+                core.settings.panelSize = (core.settings.panelSize + 1) % 3;
+            }
+            ui.setDragZone(left, 0, Math.max(0, right - left), HEADER_H);
+        } else if (screen == HOME) {
+            right -= bs;
+            if (ui.btn(right, by, bs, bs, null, Icons.GEAR, Ui.GHOST, on, false, Ui.T_BODY)) screen = SETTINGS;
+        }
+        float tw = Math.max(40, right - left - 4);
+        String t = title();
+        float sz = Widgets.fit(ui, t, tw, Ui.T_BIG, true);
+        ui.textMid(t, left, HEADER_H / 2f, sz, true, Theme.INK);
+    }
+
+    // ------------------------------------------------------------------ главный экран
+
+    private void badge(Ui ui, float x, float y, String status) {
+        int bg = Theme.ST_DEV_BG, fg = Theme.ST_DEV_TX;
+        if ("Готово".equals(status)) {
+            bg = Theme.ST_READY_BG;
+            fg = Theme.ST_READY_TX;
+        } else if ("Тестирование".equals(status)) {
+            bg = Theme.ST_TEST_BG;
+            fg = Theme.ST_TEST_TX;
+        }
+        float w = ui.textW(status, 11f, true) + 16;
+        ui.fillRRect(x - w, y, w, 20, 10, bg);
+        ui.textC(status, x - w / 2f, y + 10, 11f, true, fg);
+    }
+
+    private void home(Ui ui) {
+        float h = ui.availH() - ui.y;
+        ui.scrollBegin("home", h);
+        if (!pf.isOverlay()) modCard(ui);
+        ui.heading("Инструменты");
+        for (int i = 0; i < TOOLS.length; i++) {
+            String[] t = TOOLS[i];
+            int target = Integer.parseInt(t[4]);
+            boolean live = target != 0;
+            float tw = ui.w - 24;
+            float lh1 = ui.textHeight(t[0], tw - 96, Ui.T_BODY, true);
+            float lh2 = ui.textHeight(t[3], tw, Ui.T_SMALL + 0.5f, false);
+            float ch = 12 + Math.max(lh1, 22f) + 16 + lh2 + 12;
+            boolean click = ui.btn(ui.x, ui.y, ui.w, ch, null, 0, Ui.SECONDARY, live, false, Ui.T_BODY);
+            ui.tagLast(t[0]);
+            float cx = ui.x + 12, cy = ui.y + 12;
+            for (String ln : ui.wrap(t[0], tw - 96, Ui.T_BODY, true)) {
+                ui.text(ln, cx, cy, Ui.T_BODY, true, live ? Theme.INK : Theme.MUTED);
+                cy += Ui.lineH(Ui.T_BODY);
+            }
+            badge(ui, ui.x + ui.w - 10, ui.y + 11, t[2]);
+            cy = ui.y + 12 + Math.max(lh1, 22f);
+            ui.text(t[1], cx, cy, Ui.T_SMALL, false, Theme.ACCENT_TEXT);
+            cy += 16;
+            for (String ln : ui.wrap(t[3], tw, Ui.T_SMALL + 0.5f, false)) {
+                ui.text(ln, cx, cy, Ui.T_SMALL + 0.5f, false, Theme.INK2);
+                cy += Ui.lineH(Ui.T_SMALL + 0.5f);
+            }
+            ui.y += ch + 8;
+            if (click) screen = target == 1 ? CALC : TETRA;
+        }
+        ui.space(4);
+        ui.cardBegin();
+        ui.heading("Подписка и доступ");
+        ui.body("Оплата подписки — только через браузер на сайте. Аккаунты и доступы появятся позже.");
+        if (ui.button("Открыть страницу подписки", Ui.SECONDARY)) {
+            if (Config.SUBSCRIBE_URL.length() == 0) pf.toast("Оплата подписки появится позже");
+            else pf.openUrl(Config.SUBSCRIBE_URL);
+        }
+        ui.cardEnd();
+        if (!pf.isOverlay()) helpCard(ui);
+        ui.label(CalcTexts.FOOTER_COPY, Ui.T_SMALL, true, Theme.MUTED);
+        ui.label("Версия " + pf.version() + ". Неофициальное приложение для игроков, не связано с разработчиками игры.", Ui.T_SMALL, false, Theme.MUTED);
+        ui.space(20);
+        ui.scrollEnd();
+    }
+
+    private void modCard(Ui ui) {
+        boolean running = pf.modRunning();
+        ui.cardBegin(Theme.PANEL, running ? Theme.LEAF : Theme.AMBER_EDGE);
+        ui.heading("МОД поверх игры");
+        if (running) {
+            ui.label("МОД работает: над экраном висит полупрозрачный шарик. Откройте игру и коснитесь шарика — инструменты откроются поверх игры.",
+                Ui.T_BODY, false, Theme.LEAF_INK);
+            if (ui.button("Остановить МОД", Icons.POWER, Ui.SECONDARY, 48)) pf.modStop();
+        } else {
+            ui.body("Нажмите «МОД»: приложение свернётся, а поверх экрана появится полупрозрачный круглый шарик. Он остаётся поверх игры, "
+                + "а по касанию открывает все инструменты.");
+            if (ui.button("МОД", Icons.ANT, Ui.PRIMARY, 64)) pf.modStart();
+            if (!pf.overlayAllowed()) {
+                ui.label("Нужно разрешение «Поверх других приложений» — при первом нажатии откроются настройки телефона.",
+                    Ui.T_SMALL, false, Theme.WARN_TX);
+            }
+        }
+        ui.cardEnd();
+    }
+
+    private void helpCard(Ui ui) {
+        ui.cardBegin();
+        ui.heading("Если МОД пропадает в игре");
+        ui.doc(new String[] {
+            "- Не закрывайте уведомление «МОД работает» — оно держит шарик живым.",
+            "- Для Ant Helper в настройках телефона выберите батарею «Без ограничений» и разрешите работу в фоне и автозапуск.",
+            "- На Xiaomi, Huawei, Oppo, Samsung закрепите приложение в списке недавних (значок замка).",
+            "- Если шарик всё же пропал — откройте Ant Helper и снова нажмите «МОД».",
+        });
+        if (ui.button("Настройки батареи", Ui.SECONDARY)) pf.requestBatterySettings();
+        ui.cardEnd();
+    }
+
+    // ------------------------------------------------------------------ настройки МОД
+
+    private void settings(Ui ui) {
+        AppCore.Settings st = core.settings;
+        float h = ui.availH() - ui.y;
+        ui.scrollBegin("settings", h);
+        ui.cardBegin();
+        ui.heading("Вид");
+        boolean dark = ui.toggle("Тёмная тема", st.dark);
+        if (dark != st.dark) {
+            st.dark = dark;
+            core.applyTheme();
+        }
+        ui.cardEnd();
+
+        ui.cardBegin();
+        ui.heading("Шарик");
+        ui.label("Прозрачность шарика: " + (100 - st.bubbleAlpha) + "%", Ui.T_BODY, false, Theme.INK2);
+        st.bubbleAlpha = 125 - Math.round(ui.slider("balpha", 125 - st.bubbleAlpha, 25, 100, 5));
+        ui.label("Размер шарика: " + st.bubbleSize, Ui.T_BODY, false, Theme.INK2);
+        st.bubbleSize = Math.round(ui.slider("bsize", st.bubbleSize, 40, 80, 2));
+        ui.hint("Шарик можно перетаскивать пальцем; положение запоминается.");
+        ui.cardEnd();
+
+        ui.cardBegin();
+        ui.heading("Панель инструментов");
+        ui.label("Размер панели", Ui.T_BODY, false, Theme.INK2);
+        st.panelSize = ui.segmented(new String[] {"Компактная", "Средняя", "Большая"}, st.panelSize);
+        ui.label("Прозрачность панели: " + (100 - st.panelAlpha) + "%", Ui.T_BODY, false, Theme.INK2);
+        st.panelAlpha = 150 - Math.round(ui.slider("palpha", 150 - st.panelAlpha, 50, 100, 5));
+        ui.hint("Чем меньше непрозрачность, тем лучше видно игру под панелью. Размер можно менять и кнопкой в шапке панели.");
+        ui.cardEnd();
+
+        if (!pf.isOverlay()) {
+            ui.cardBegin();
+            ui.heading("Разрешения");
+            ui.label(pf.overlayAllowed() ? "«Поверх других приложений»: разрешено" : "«Поверх других приложений»: не разрешено",
+                Ui.T_BODY, true, pf.overlayAllowed() ? Theme.LEAF_INK : Theme.WARN_TX);
+            if (!pf.overlayAllowed() && ui.button("Дать разрешение", Ui.PRIMARY)) pf.requestOverlayPermission();
+            if (ui.button("Настройки батареи", Ui.SECONDARY)) pf.requestBatterySettings();
+            ui.cardEnd();
+        }
+        ui.space(20);
+        ui.scrollEnd();
+    }
+}

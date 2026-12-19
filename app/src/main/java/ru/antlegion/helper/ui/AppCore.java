@@ -1,0 +1,125 @@
+package ru.antlegion.helper.ui;
+
+import java.util.ArrayList;
+
+/**
+ * Общее состояние приложения: настройки, модели калькулятора и тетрамино. Одно на процесс — его используют и окно
+ * приложения, и плавающая панель МОД, поэтому данные в них всегда одинаковые.
+ */
+public final class AppCore {
+    public interface Clock {
+        void post(Runnable r, long delayMs);
+
+        void cancel(Runnable r);
+
+        long now();
+    }
+
+    public interface Store {
+        String get(String key, String def);
+
+        void put(String key, String value);
+    }
+
+    /** Настройки МОД (панель, шарик, тема). */
+    public static final class Settings {
+        public boolean dark = true;
+        /** 0 — компактная, 1 — средняя, 2 — большая панель. */
+        public int panelSize = 1;
+        /** Прозрачность (непрозрачность) шарика и панели, проценты. */
+        public int bubbleAlpha = 62;
+        public int panelAlpha = 95;
+        /** Размер шарика, dp. */
+        public int bubbleSize = 56;
+        /** Положение шарика (dp от левого верхнего угла), -1 — по умолчанию. */
+        public int bubbleX = -1, bubbleY = -1;
+
+        void load(Store s) {
+            dark = !"0".equals(s.get("mod.dark", "1"));
+            panelSize = clamp(parse(s.get("mod.panelSize", "1"), 1), 0, 2);
+            bubbleAlpha = clamp(parse(s.get("mod.bubbleAlpha", "62"), 62), 25, 100);
+            panelAlpha = clamp(parse(s.get("mod.panelAlpha", "95"), 95), 50, 100);
+            bubbleSize = clamp(parse(s.get("mod.bubbleSize", "56"), 56), 40, 80);
+            bubbleX = parse(s.get("mod.bubbleX", "-1"), -1);
+            bubbleY = parse(s.get("mod.bubbleY", "-1"), -1);
+        }
+
+        String encode() {
+            return (dark ? 1 : 0) + "," + panelSize + "," + bubbleAlpha + "," + panelAlpha + "," + bubbleSize + "," + bubbleX + "," + bubbleY;
+        }
+
+        void save(Store s) {
+            s.put("mod.dark", dark ? "1" : "0");
+            s.put("mod.panelSize", String.valueOf(panelSize));
+            s.put("mod.bubbleAlpha", String.valueOf(bubbleAlpha));
+            s.put("mod.panelAlpha", String.valueOf(panelAlpha));
+            s.put("mod.bubbleSize", String.valueOf(bubbleSize));
+            s.put("mod.bubbleX", String.valueOf(bubbleX));
+            s.put("mod.bubbleY", String.valueOf(bubbleY));
+        }
+    }
+
+    public final Store store;
+    public final Clock clock;
+    public final Settings settings = new Settings();
+    public final CalcModel calc = new CalcModel();
+    public final TetraModel tetra;
+
+    private final ArrayList<Runnable> listeners = new ArrayList<Runnable>();
+    private String savedSettings = "", savedCalc = "";
+
+    public AppCore(Store store, Clock clock) {
+        this.store = store;
+        this.clock = clock;
+        settings.load(store);
+        Theme.apply(settings.dark);
+        calc.load(store);
+        tetra = new TetraModel(this);
+        tetra.load(store);
+        savedSettings = settings.encode();
+        savedCalc = calc.encode();
+    }
+
+    public void addListener(Runnable r) {
+        if (!listeners.contains(r)) listeners.add(r);
+    }
+
+    public void removeListener(Runnable r) {
+        listeners.remove(r);
+    }
+
+    /** Попросить все открытые виды перерисоваться. */
+    public void invalidate() {
+        for (int i = 0; i < listeners.size(); i++) listeners.get(i).run();
+    }
+
+    /** Сохранить изменившиеся настройки и данные калькулятора (вызывается после каждого кадра). */
+    public void saveIfChanged() {
+        String s = settings.encode();
+        if (!s.equals(savedSettings)) {
+            savedSettings = s;
+            settings.save(store);
+        }
+        String c = calc.encode();
+        if (!c.equals(savedCalc)) {
+            savedCalc = c;
+            calc.save(store);
+        }
+    }
+
+    public void applyTheme() {
+        Theme.apply(settings.dark);
+    }
+
+    static int parse(String s, int def) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    static int clamp(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+}
