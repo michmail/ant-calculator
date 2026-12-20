@@ -36,6 +36,7 @@ public class OverlayService extends Service {
     public static final String ACTION_START = "ru.antlegion.helper.action.START";
     public static final String ACTION_STOP = "ru.antlegion.helper.action.STOP";
     public static final String ACTION_SHOW = "ru.antlegion.helper.action.SHOW";
+    public static final String ACTION_AI_STOP = "ru.antlegion.helper.action.AI_STOP";
 
     private static final String CHANNEL = "mod_service";
     private static final int NOTIF_ID = 1001;
@@ -43,6 +44,19 @@ public class OverlayService extends Service {
     private static final float EDGE_DP = 4f;
 
     private static volatile boolean running;
+    private static volatile OverlayService instance;
+
+    /** На время кадра и нажатий ИИ шарик и панель прячутся, чтобы не попасть в кадр и не перехватить нажатие. */
+    static void setAutomationHidden(final boolean hidden) {
+        final OverlayService s = instance;
+        if (s == null) return;
+        s.handler.post(new Runnable() {
+            @Override
+            public void run() {
+                s.setOverlayVisible(!hidden);
+            }
+        });
+    }
 
     public static boolean isRunning() {
         return running;
@@ -74,6 +88,7 @@ public class OverlayService extends Service {
         core = App.core(this);
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         shell = new Shell(core, new OverlayPlatform());
+        instance = this;
         createChannel();
     }
 
@@ -88,6 +103,12 @@ public class OverlayService extends Service {
         if (ACTION_STOP.equals(action)) {
             shutdown();
             return START_NOT_STICKY;
+        }
+        if (ACTION_AI_STOP.equals(action)) {
+            core.ai.stop("Остановлено кнопкой в уведомлении");
+            setOverlayVisible(true);
+            if (started) refreshNotification();
+            return START_STICKY;
         }
         if (!goForeground()) {
             // система не разрешила службу переднего плана (например, перезапуск из фона): лучше остановиться чисто
@@ -105,6 +126,7 @@ public class OverlayService extends Service {
             readScreen();
             appliedSig = settingsSig();
             core.addListener(settingsListener);
+            core.ai.addListener(aiListener);
             showBubble();
             handler.removeCallbacks(watchdog);
             handler.postDelayed(watchdog, WATCHDOG_MS);
@@ -130,6 +152,9 @@ public class OverlayService extends Service {
     public void onDestroy() {
         running = false;
         started = false;
+        if (instance == this) instance = null;
+        core.ai.removeListener(aiListener);
+        core.ai.stop("Остановлено: МОД выключен");
         handler.removeCallbacksAndMessages(null);
         if (snapAnim != null) snapAnim.cancel();
         core.removeListener(settingsListener);
@@ -177,10 +202,37 @@ public class OverlayService extends Service {
             .setContentIntent(show)
             .setOngoing(true)
             .setShowWhen(false)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .addAction(new Notification.Action.Builder(icon, "Приложение", open).build())
+            .setCategory(Notification.CATEGORY_SERVICE);
+        if (core.ai.active()) {
+            PendingIntent aiStop = PendingIntent.getService(this, 4, new Intent(this, OverlayService.class).setAction(ACTION_AI_STOP), imm);
+            b.setContentTitle("ИИ-помощник работает").setContentText(core.ai.status());
+            b.addAction(new Notification.Action.Builder(icon, "Остановить ИИ", aiStop).build());
+        }
+        b.addAction(new Notification.Action.Builder(icon, "Приложение", open).build())
             .addAction(new Notification.Action.Builder(icon, "Выключить МОД", stop).build());
         return b.build();
+    }
+
+    private boolean aiNotified;
+
+    /** Уведомление меняется, когда ИИ включается или выключается: появляется кнопка «Остановить ИИ». */
+    private final Runnable aiListener = new Runnable() {
+        @Override
+        public void run() {
+            boolean a = core.ai.active();
+            if (a != aiNotified || a) {
+                aiNotified = a;
+                refreshNotification();
+            }
+        }
+    };
+
+    private void refreshNotification() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.notify(NOTIF_ID, buildNotification());
+        } catch (RuntimeException ignored) {
+        }
     }
 
     private boolean goForeground() {
@@ -626,5 +678,75 @@ public class OverlayService extends Service {
         public String version() {
             return Sys.version(OverlayService.this);
         }
+
+        @Override
+        public void copyText(String text) {
+            Sys.copy(OverlayService.this, text);
+        }
+
+        @Override
+        public String pasteText() {
+            String t = Sys.paste(OverlayService.this);
+            if (t == null) Sys.toast(OverlayService.this, "Из окна МОД буфер обмена недоступен — откройте импорт в самом приложении");
+            return t;
+        }
+
+        @Override
+        public boolean captureRunning() {
+            return ScreenCapture.get().isActive();
+        }
+
+        @Override
+        public void captureStart() {
+            // системный запрос показывает только окно приложения: открываем его и сразу возвращаемся в игру
+            Sys.start(OverlayService.this, new Intent(OverlayService.this, MainActivity.class)
+                .setAction(MainActivity.ACTION_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        }
+
+        @Override
+        public void captureStop() {
+            ScreenCapture.get().stop(OverlayService.this);
+            try {
+                startService(new Intent(OverlayService.this, CaptureService.class).setAction(CaptureService.ACTION_STOP));
+            } catch (RuntimeException ignored) {
+            }
+        }
+
+        @Override
+        public void captureSnapshot() {
+            // на время снимка прячем шарик и панель, чтобы они не попали в кадр
+            ScreenCapture.snapshot(OverlayService.this, new Runnable() {
+                @Override
+                public void run() {
+                    setOverlayVisible(false);
+                }
+            }, new Runnable() {
+                @Override
+                public void run() {
+                    setOverlayVisible(true);
+                }
+            }, 700L);
+        }
+
+        @Override
+        public String captureStatus() {
+            return ScreenCapture.get().status();
+        }
+
+        @Override
+        public void openAccessibilitySettings() {
+            Sys.accessibilitySettings(OverlayService.this);
+        }
+
+        @Override
+        public void captureDeleteSnapshots() {
+            ScreenCapture.cleanSnapshotsAsync(OverlayService.this);
+        }
+    }
+
+    private void setOverlayVisible(boolean visible) {
+        int v = visible ? View.VISIBLE : View.INVISIBLE;
+        if (panel != null) panel.setVisibility(v);
+        if (bubble != null) bubble.setVisibility(v);
     }
 }

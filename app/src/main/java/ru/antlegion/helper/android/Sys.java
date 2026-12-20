@@ -1,6 +1,8 @@
 package ru.antlegion.helper.android;
 
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -19,6 +21,27 @@ final class Sys {
             return pi.versionName == null ? "1.0" : pi.versionName;
         } catch (Exception e) {
             return "1.0";
+        }
+    }
+
+    static void copy(Context c, String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Ant Legion Helper", text));
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Текст из буфера обмена. Из окна МОД (оно без фокуса) Android 10+ может вернуть пустоту — это защита системы. */
+    static String paste(Context c) {
+        try {
+            ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData d = cm.getPrimaryClip();
+            if (d == null || d.getItemCount() == 0) return null;
+            CharSequence t = d.getItemAt(0).coerceToText(c);
+            return t == null ? null : t.toString();
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 
@@ -49,6 +72,10 @@ final class Sys {
     static void overlayPermission(Context c) {
         Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + c.getPackageName()));
         if (!start(c, i)) start(c, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName())));
+    }
+
+    static void accessibilitySettings(Context c) {
+        if (!start(c, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) toast(c, "Откройте Настройки → Специальные возможности");
     }
 
     /** Настройки батареи: сначала запрос «не ограничивать», потом общий список, потом сведения о приложении. */

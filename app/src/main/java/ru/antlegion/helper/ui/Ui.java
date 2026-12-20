@@ -347,7 +347,7 @@ public final class Ui {
         }
     }
 
-    private void record(String label, float rx, float ry, float rw, float rh) {
+    void record(String label, float rx, float ry, float rw, float rh) {
         if (recordHits && enabled && inClip(rx + rw / 2, ry + rh / 2)) hits.add(new Hit(label, rx, ry, rw, rh));
     }
 
@@ -435,6 +435,38 @@ public final class Ui {
 
     public boolean isDown() {
         return down;
+    }
+
+    /**
+     * Захватить касание для рисования пальцем (поле игры): true только в первом проходе после нажатия, если палец
+     * опустился внутри прямоугольника. Дальше элемент опрашивает isCaptured/pointerX/pointerY на каждом проходе.
+     */
+    public boolean captureDown(String id, float rx, float ry, float rw, float rh) {
+        if (enabled && down && !moved && captured == null && inside(downX, downY, rx, ry, rw, rh) && inClip(downX, downY)) {
+            captured = id;
+            return true;
+        }
+        return false;
+    }
+
+    public boolean isCaptured(String id) {
+        return enabled && down && id.equals(captured);
+    }
+
+    public float pointerX() {
+        return curX;
+    }
+
+    public float pointerY() {
+        return curY;
+    }
+
+    public float downPointX() {
+        return downX;
+    }
+
+    public float downPointY() {
+        return downY;
     }
 
     private Scroll findScroll(float px, float py) {

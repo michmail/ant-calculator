@@ -38,6 +38,13 @@ public class App extends Application {
                 if (prev != null) prev.uncaughtException(t, e);
             }
         });
-        core(this);
+        AiBindings.install(this, core(this));
+        // снимки старше суток стираются сами
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                ScreenCapture.cleanSnapshots(App.this, false);
+            }
+        }, "ant-clean-old").start();
     }
 }

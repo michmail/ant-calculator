@@ -1,464 +1,337 @@
 package ru.antlegion.helper.ui;
 
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Random;
 
 import ru.antlegion.helper.core.TetraCore;
-import ru.antlegion.helper.core.TetraTexts;
 
 /**
- * Игра «Тетрамино»: поле, колода, ход расстановки по таймеру. Порт tetramino.js (без DOM).
- * Таймеры идут через AppCore.clock, поэтому расстановка продолжается, даже если панель свёрнута в шарик.
+ * Состояние «Тетрамино»: поле 9×9, колода из трёх фигур, ходы алгоритма с паузой и повтором.
+ * Повторяет tetramino.js сайта: те же правила расстановки, автопауза, скорость, рисование фигур и поля.
  */
 public final class TetraModel {
-    public static final int IDLE = 0, RUNNING = 1, PAUSED = 2;
-    private static final int PH_READY = 0, PH_HINTED = 1, PH_CLEARING = 2;
+    static final int D = TetraCore.MAX_DRAW;
 
-    private static final class Snap {
+    static final class Snap {
         final int[] board;
-        final String[] deck;
-        final int score;
-        final String sig;
-        final int variant;
+        final int score, moves;
+        final int[][][] deck;
+        final boolean[] drawnFlags;
 
-        Snap(int[] board, String[] deck, int score, String sig, int variant) {
+        Snap(int[] board, int score, int moves, int[][][] deck, boolean[] drawnFlags) {
             this.board = board;
-            this.deck = deck;
             this.score = score;
-            this.sig = sig;
-            this.variant = variant;
+            this.moves = moves;
+            this.deck = deck;
+            this.drawnFlags = drawnFlags;
         }
     }
 
     private final AppCore core;
+    private final Random rnd = new Random();
 
-    /** 0 — пусто, 1 — отметка игрока, 2..4 — поставлено AI из слота 0..2. */
-    public int[] board = TetraCore.emptyBoard();
-    public String[] deck = new String[3];
-    public int score;
-    public int status = IDLE;
-    private int phase = PH_READY;
-    private List<TetraCore.Move> plan;
-    private int step;
-    private int moveShown;
-    private int finishedTotal;
-    private int gained;
+    public int[] board = new int[TetraCore.SIZE * TetraCore.SIZE];
+    public int score, moves, totalMoves;
+    /** Колода: фигура (клетки {строка, столбец}) или null. */
+    public int[][][] deck = new int[3][][];
+    /** true — фигура в слоте нарисована пальцем (показывается точно по клеткам сетки 5×5). */
+    public boolean[] deckDrawn = new boolean[3];
+    /** Нарисованные сетки 5×5 для каждого слота. */
+    public final boolean[][] drawn = new boolean[3][D * D];
+    public final ArrayList<Snap> history = new ArrayList<Snap>();
+    public boolean running, paused;
+    /** true — режим «Рисование» фигур, false — «Выбор фигур». */
+    public boolean drawMode;
 
-    /** Подсветка текущего хода: слот (−1 — нет) и клетки. */
-    public int hintSlot = -1;
-    public final boolean[] hintCell = new boolean[81];
-    public int hintFirst = -1;
-    public final boolean[] clearingCell = new boolean[81];
-    private int[] clearingList;
-
-    private final ArrayList<Snap> stack = new ArrayList<Snap>();
-    private String lastUndoneSig;
-    private int lastUndoneVariant;
-    private Runnable timer;
-
-    public String statusMsg = Txt.clean(TetraTexts.STATUS_INITIAL);
-
-    // настройки
+    // настройки (как на сайте: автопауза, скорость 1–10, колонок в окне выбора, масштаб поля)
     public boolean autoPause;
-    public int speed = 3;
-    public int columns = 6;
-    public int zoom = 100;
+    public int speed = 3, cols = 6, zoom = 100;
+
+    // окно выбора фигур
+    public int pickSlot = -1;
+    public final ArrayList<Integer> picked = new ArrayList<Integer>();
+
+    // рисование пальцем
+    public int paintValue = 1;
+    public int drawSlot = -1, drawValue = 1;
+
+    private static final int LOOP = 0, WAIT = 1;
+    private int phase = LOOP;
+    private String savedSettings = "";
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            step();
+        }
+    };
 
     public TetraModel(AppCore core) {
         this.core = core;
     }
 
-    // ------------------------------------------------------------------ сохранение
+    // ------------------------------------------------------------------ настройки
 
-    void load(AppCore.Store st) {
-        String g = st.get("tetra.game", "");
-        String[] p = g.split("\\|", -1);
-        if (p.length == 3 && p[0].length() == 81) {
-            int[] b = new int[81];
-            boolean ok = true;
-            for (int i = 0; i < 81; i++) {
-                int v = p[0].charAt(i) - '0';
-                if (v < 0 || v > 4) { ok = false; break; }
-                b[i] = v;
-            }
-            if (ok) {
-                board = b;
-                String[] ids = p[1].split(",", -1);
-                for (int k = 0; k < 3; k++) {
-                    String id = k < ids.length ? ids[k] : "";
-                    deck[k] = id.length() > 0 && TetraCore.pieceById(id) != null ? id : null;
-                }
-                score = Math.max(0, AppCore.parse(p[2], 0));
-                if (deckCount() > 0 || score > 0 || anyMark()) statusMsg = Txt.clean(TetraTexts.STATUS_RESTORED);
-            }
+    void load(AppCore.Store s) {
+        String[] f = s.get("tetra.settings", "").split(",");
+        if (f.length >= 4) {
+            autoPause = "1".equals(f[0]);
+            speed = AppCore.clamp(AppCore.parse(f[1], 3), 1, 10);
+            int c = AppCore.parse(f[2], 6);
+            cols = c == 3 || c == 4 ? c : 6;
+            zoom = AppCore.clamp(AppCore.parse(f[3], 100), 50, 100);
         }
-        String s = st.get("tetra.settings", "");
-        String[] q = s.split(",", -1);
-        if (q.length == 4) {
-            autoPause = "1".equals(q[0]);
-            speed = AppCore.clamp(AppCore.parse(q[1], 3), 1, 10);
-            int c = AppCore.parse(q[2], 6);
-            columns = (c == 3 || c == 4 || c == 6) ? c : 6;
-            zoom = AppCore.clamp(AppCore.parse(q[3], 100), TetraTexts.ZOOM_MIN, 100);
+        savedSettings = encodeSettings();
+    }
+
+    String encodeSettings() {
+        return (autoPause ? 1 : 0) + "," + speed + "," + cols + "," + zoom;
+    }
+
+    void saveIfChanged(AppCore.Store s) {
+        String e = encodeSettings();
+        if (!e.equals(savedSettings)) {
+            savedSettings = e;
+            s.put("tetra.settings", e);
         }
     }
 
-    private void saveGame() {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < 81; i++) b.append((char) ('0' + board[i]));
-        StringBuilder d = new StringBuilder();
-        for (int k = 0; k < 3; k++) {
-            if (k > 0) d.append(',');
-            if (deck[k] != null) d.append(deck[k]);
-        }
-        core.store.put("tetra.game", b + "|" + d + "|" + score);
+    // ------------------------------------------------------------------ поле и колода
+
+    public boolean hasUndo() {
+        return !history.isEmpty();
     }
 
-    public void saveSettings() {
-        core.store.put("tetra.settings", (autoPause ? "1" : "0") + "," + speed + "," + columns + "," + zoom);
-    }
-
-    // ------------------------------------------------------------------ состояние
-
-    public int deckCount() {
-        int n = 0;
-        for (String d : deck) if (d != null) n++;
-        return n;
-    }
-
-    private boolean anyMark() {
-        for (int v : board) if (v != 0) return true;
+    public boolean anyDeck() {
+        for (int[][] d : deck) if (d != null) return true;
         return false;
     }
 
-    public boolean canRepeat() {
-        return !stack.isEmpty();
-    }
-
-    public int planTotal() {
-        return plan == null ? 0 : plan.size();
-    }
-
-    public String counterText() {
-        if (plan != null) return TetraTexts.moveCounter(moveShown, plan.size());
-        if (finishedTotal > 0) return TetraTexts.moveCounter(finishedTotal, finishedTotal);
-        return TetraTexts.moveCounter(0, 0);
-    }
-
-    public boolean active() {
-        return status != IDLE;
-    }
-
-    private void setStatus(String m) {
-        statusMsg = Txt.clean(m);
-    }
-
-    private void changed() {
+    /** Закрасить/стереть клетку поля (только пока алгоритм не работает). */
+    public void paintBoardCell(int idx, int val) {
+        if (running || idx < 0 || idx >= board.length) return;
+        if (board[idx] == val) return;
+        board[idx] = val;
         core.invalidate();
     }
 
-    private String signature() {
-        StringBuilder b = new StringBuilder();
-        for (int v : board) b.append(v != 0 ? '1' : '0');
-        b.append('|');
-        for (int k = 0; k < 3; k++) {
-            if (k > 0) b.append(',');
-            if (deck[k] != null) b.append(deck[k]);
+    /** Клетки слота в сетке 5×5: нарисованные — как есть, выбранные из списка — по центру. */
+    public boolean[] slotCells(int slot) {
+        boolean[] out = new boolean[D * D];
+        int[][] sh = deck[slot];
+        if (sh == null) return out;
+        if (deckDrawn[slot]) {
+            for (int[] p : sh) out[p[0] * D + p[1]] = true;
+        } else {
+            int[][] n = TetraCore.normalize(sh);
+            int offR = (D - TetraCore.height(n)) / 2, offC = (D - TetraCore.width(n)) / 2;
+            for (int[] p : n) out[(p[0] + offR) * D + p[1] + offC] = true;
         }
-        return b.toString();
+        return out;
     }
 
-    // ------------------------------------------------------------------ правка поля и колоды
-
-    public void toggleCell(int i) {
-        if (status != IDLE) {
-            setStatus(TetraTexts.STATUS_BUSY);
-            changed();
-            return;
-        }
-        board[i] = board[i] != 0 ? 0 : 1;
-        finishedTotal = 0;
-        saveGame();
-        changed();
-    }
-
-    /** Применить выбор фигур из окна выбора. Возвращает true, если колода изменилась. */
-    public boolean applyDeck(List<String> selection) {
-        String[] next = new String[3];
-        for (int k = 0; k < selection.size() && k < 3; k++) next[k] = selection.get(k);
-        boolean differ = false;
-        for (int k = 0; k < 3; k++) {
-            String a = next[k], b = deck[k];
-            if (a == null ? b != null : !a.equals(b)) differ = true;
-        }
-        if (differ) {
-            deck = next;
-            finishedTotal = 0;
-            saveGame();
-        }
-        return differ;
-    }
-
-    public void deckSetMessage() {
-        setStatus(deckCount() > 0 ? TetraTexts.STATUS_DECK_SET : TetraTexts.STATUS_DECK_EMPTY);
-        changed();
-    }
-
-    // ------------------------------------------------------------------ расстановка
-
-    private int delayMs() {
-        return TetraTexts.delayMs(speed);
-    }
-
-    private void clearTimer() {
-        if (timer != null) {
-            core.clock.cancel(timer);
-            timer = null;
+    private void syncDrawnSlot(int slot) {
+        ArrayList<int[]> cells = new ArrayList<int[]>();
+        for (int r = 0; r < D; r++) for (int c = 0; c < D; c++) if (drawn[slot][r * D + c]) cells.add(new int[] {r, c});
+        if (cells.isEmpty()) {
+            deck[slot] = null;
+            deckDrawn[slot] = false;
+        } else {
+            deck[slot] = cells.toArray(new int[cells.size()][]);
+            deckDrawn[slot] = true;
         }
     }
 
-    private void schedule(final Runnable fn, long ms) {
-        clearTimer();
-        timer = new Runnable() {
-            @Override
-            public void run() {
-                if (timer == this) timer = null;
-                fn.run();
-            }
-        };
-        core.clock.post(timer, ms);
+    private int drawnCount(int slot) {
+        int n = 0;
+        for (boolean b : drawn[slot]) if (b) n++;
+        return n;
     }
 
-    private final Runnable advanceRun = new Runnable() {
-        @Override
-        public void run() {
-            advance();
+    /** Один шаг рисования фигуры: value 1 — закрасить, 0 — стереть. */
+    public void applyDrawCell(int slot, int cell, int value) {
+        boolean[] g = drawn[slot];
+        if (value == 1) {
+            if (g[cell] || drawnCount(slot) >= TetraCore.MAX_DRAW) return;
+            g[cell] = true;
+        } else {
+            if (!g[cell]) return;
+            g[cell] = false;
         }
-    };
-
-    /** true — нужно открыть выбор фигур (колода пуста). */
-    public boolean start() {
-        if (status != IDLE) return false;
-        List<TetraCore.DeckItem> items = new ArrayList<TetraCore.DeckItem>();
-        for (int slot = 0; slot < 3; slot++) {
-            if (deck[slot] != null) items.add(new TetraCore.DeckItem(slot, TetraCore.pieceById(deck[slot])));
-        }
-        if (items.isEmpty()) return true;
-        String sig = signature();
-        int variant = lastUndoneSig != null && lastUndoneSig.equals(sig) ? lastUndoneVariant + 1 : 0;
-        TetraCore.Result res = TetraCore.solve(board, items, variant);
-        finishedTotal = 0;
-        if (res.moves.isEmpty()) {
-            setStatus(TetraTexts.STATUS_NO_ROOM);
-            plan = null;
-            moveShown = 0;
-            changed();
-            return false;
-        }
-        stack.add(new Snap(board.clone(), deck.clone(), score, sig, variant));
-        if (stack.size() > 30) stack.remove(0);
-        lastUndoneSig = null;
-        plan = res.moves;
-        step = 0;
-        phase = PH_READY;
-        moveShown = 0;
-        status = RUNNING;
-        if (res.unplaced > 0) setStatus(TetraTexts.statusPartial(res.moves.size(), items.size()));
-        advance();
-        return false;
+        syncDrawnSlot(slot);
+        core.invalidate();
     }
 
-    private void advance() {
-        clearTimer();
-        if (plan == null) return;
-        final TetraCore.Move move = step < plan.size() ? plan.get(step) : null;
-        if (phase == PH_READY) {
-            if (move == null) {
-                finish();
-                return;
-            }
-            showHint(move);
-            phase = PH_HINTED;
-            moveShown = step + 1;
-            setStatus(TetraTexts.statusHint(step + 1, plan.size(), move.slot, autoPause));
-            if (autoPause) {
-                status = PAUSED;
-                changed();
-                return;
-            }
-            schedule(advanceRun, delayMs());
-        } else if (phase == PH_HINTED) {
-            commit(move);
-            phase = PH_CLEARING;
-            schedule(new Runnable() {
-                @Override
-                public void run() {
-                    endClearing();
-                    step++;
-                    phase = PH_READY;
-                    if (step >= plan.size()) {
-                        finish();
-                        return;
-                    }
-                    if (status == RUNNING) schedule(advanceRun, TetraTexts.AFTER_CLEAR_MS);
-                    changed();
-                }
-            }, move.units > 0 ? TetraTexts.CLEAR_MS : TetraTexts.NO_CLEAR_MS);
-        }
-        changed();
-    }
-
-    public void pause() {
-        if (status != RUNNING) return;
-        status = PAUSED;
-        if (phase != PH_CLEARING) clearTimer();
-        setStatus(TetraTexts.STATUS_PAUSED);
-        changed();
-    }
-
-    public void resume() {
-        if (status != PAUSED) return;
-        status = RUNNING;
-        changed();
-        if (phase == PH_CLEARING) return;
-        advance();
-    }
-
-    /** Кнопка «играть/пауза». true — нужно открыть выбор фигур. */
-    public boolean playPause() {
-        if (status == RUNNING) {
-            pause();
-            return false;
-        }
-        if (status == PAUSED) {
-            resume();
-            return false;
-        }
-        return start();
-    }
-
-    private void showHint(TetraCore.Move move) {
-        removeHint();
-        TetraCore.Piece p = TetraCore.pieceById(move.pieceId);
-        boolean first = true;
-        for (int[] rc : p.cells) {
-            int i = (move.r + rc[0]) * 9 + move.c + rc[1];
-            hintCell[i] = true;
-            if (first) {
-                hintFirst = i;
-                first = false;
+    public void clearAllDrawn() {
+        for (int i = 0; i < 3; i++) {
+            java.util.Arrays.fill(drawn[i], false);
+            if (deckDrawn[i]) {
+                deck[i] = null;
+                deckDrawn[i] = false;
             }
         }
-        hintSlot = move.slot;
     }
 
-    private void removeHint() {
-        for (int i = 0; i < 81; i++) hintCell[i] = false;
-        hintSlot = -1;
-        hintFirst = -1;
+    // ------------------------------------------------------------------ окно выбора фигур
+
+    public void openPick(int slot) {
+        pickSlot = slot;
+        picked.clear();
     }
 
-    private void commit(TetraCore.Move move) {
-        removeHint();
-        TetraCore.Piece p = TetraCore.pieceById(move.pieceId);
-        for (int[] rc : p.cells) board[(move.r + rc[0]) * 9 + move.c + rc[1]] = move.slot + 2;
-        deck[move.slot] = null;
-        int[] gone = move.units > 0 ? TetraCore.clearedCells(move.fr, move.fc, move.fb) : new int[0];
-        clearingList = gone;
-        for (int i : gone) clearingCell[i] = true;
-        if (move.units > 0) {
-            score += move.points;
-            gained += move.points;
+    public void togglePick(int shapeIdx) {
+        int k = picked.indexOf(shapeIdx);
+        if (k >= 0) picked.remove(k);
+        else if (picked.size() < 3) picked.add(shapeIdx);
+    }
+
+    /** «Разместить»: выбранные фигуры идут в пустые слоты, начиная с нажатого, по кругу. */
+    public void confirmPick() {
+        if (pickSlot < 0 || picked.isEmpty()) return;
+        int k = 0;
+        for (int i = 0; i < 3 && k < picked.size(); i++) {
+            int slot = (pickSlot + i) % 3;
+            if (deck[slot] == null) {
+                deck[slot] = TetraCore.SHAPES[picked.get(k++)];
+                deckDrawn[slot] = false;
+            }
         }
-        saveGame();
+        pickSlot = -1;
+        picked.clear();
     }
 
-    private void endClearing() {
-        if (clearingList == null) return;
-        for (int i : clearingList) {
-            board[i] = 0;
-            clearingCell[i] = false;
+    public void closePick() {
+        pickSlot = -1;
+        picked.clear();
+    }
+
+    // ------------------------------------------------------------------ игра
+
+    public void newGame() {
+        cancelTick();
+        java.util.Arrays.fill(board, 0);
+        score = 0;
+        moves = 0;
+        totalMoves = 0;
+        deck = new int[3][][];
+        deckDrawn = new boolean[3];
+        history.clear();
+        running = false;
+        paused = false;
+        phase = LOOP;
+        core.invalidate();
+    }
+
+    /** Кнопка «Новая игра»: сначала стирает нарисованные фигуры, затем начинает заново. */
+    public void clearAndNew() {
+        clearAllDrawn();
+        newGame();
+    }
+
+    public void undo() {
+        if (history.isEmpty()) return;
+        Snap s = history.remove(history.size() - 1);
+        board = s.board;
+        score = s.score;
+        moves = s.moves;
+        deck = s.deck;
+        deckDrawn = s.drawnFlags;
+        core.invalidate();
+    }
+
+    /** Кнопка «Старт/Пауза»: если алгоритм идёт — пауза/продолжить, иначе запустить. */
+    public void togglePause() {
+        if (running) {
+            paused = !paused;
+            core.invalidate();
+        } else {
+            runAutoPlace();
         }
-        clearingList = null;
-        saveGame();
+    }
+
+    private void runAutoPlace() {
+        if (running) return;
+        running = true;
+        paused = false;
+        phase = LOOP;
+        for (int i = 0; i < 3; i++) {
+            if (deck[i] == null) {
+                deck[i] = TetraCore.SHAPES[rnd.nextInt(TetraCore.SHAPES.length)];
+                deckDrawn[i] = false;
+            }
+        }
+        totalMoves = moves + 3;
+        core.invalidate();
+        schedule(0);
+    }
+
+    private long delay() {
+        return Math.max(60, 700 - speed * 60);
+    }
+
+    private void cancelTick() {
+        core.clock.cancel(tick);
+    }
+
+    private void schedule(long ms) {
+        core.clock.cancel(tick);
+        core.clock.post(tick, ms);
     }
 
     private void finish() {
-        clearTimer();
-        removeHint();
-        endClearing();
-        int total = plan == null ? 0 : plan.size();
-        plan = null;
-        status = IDLE;
-        phase = PH_READY;
-        moveShown = total;
-        finishedTotal = total;
-        int g = gained;
-        gained = 0;
-        setStatus(TetraTexts.statusFinish(total, g, deckCount()));
-        changed();
+        running = false;
+        paused = false;
+        phase = LOOP;
+        core.invalidate();
     }
 
-    /** Аварийная остановка. */
-    public boolean abort(String message) {
-        if (status == IDLE) return false;
-        clearTimer();
-        removeHint();
-        endClearing();
-        plan = null;
-        status = IDLE;
-        phase = PH_READY;
-        moveShown = 0;
-        gained = 0;
-        setStatus(message != null ? message : TetraTexts.STATUS_ABORTED);
-        changed();
-        return true;
+    /** Один шаг цикла runAutoPlace из сайта. */
+    private void step() {
+        if (!running) return;
+        if (phase == WAIT) {
+            if (paused) {
+                schedule(100);
+                return;
+            }
+            phase = LOOP;
+            schedule(delay());
+            return;
+        }
+        if (!anyDeck()) {
+            finish();
+            return;
+        }
+        if (paused) {
+            schedule(100);
+            return;
+        }
+        int idx = 0;
+        while (deck[idx] == null) idx++;
+        TetraCore.Placement mv = TetraCore.findBestPlacement(board, deck[idx]);
+        if (mv == null) {
+            deck[idx] = null;
+            deckDrawn[idx] = false;
+            core.invalidate();
+            schedule(0);
+            return;
+        }
+        history.add(new Snap(board.clone(), score, moves, deck.clone(), deckDrawn.clone()));
+        TetraCore.place(board, mv.v, mv.r, mv.c, 1);
+        score += TetraCore.clearCompletedLines(board);
+        deck[idx] = null;
+        deckDrawn[idx] = false;
+        moves++;
+        core.invalidate();
+        if (autoPause) {
+            paused = true;
+            phase = WAIT;
+            schedule(100);
+        } else {
+            schedule(delay());
+        }
     }
 
-    /** Кнопка «Повтор»: вернуть состояние до последней расстановки. */
-    public void repeat() {
-        if (stack.isEmpty()) return;
-        clearTimer();
-        removeHint();
-        endClearing();
-        plan = null;
-        status = IDLE;
-        phase = PH_READY;
-        moveShown = 0;
-        gained = 0;
-        finishedTotal = 0;
-        Snap snap = stack.remove(stack.size() - 1);
-        board = snap.board.clone();
-        deck = snap.deck.clone();
-        score = snap.score;
-        lastUndoneSig = snap.sig;
-        lastUndoneVariant = snap.variant;
-        saveGame();
-        setStatus(TetraTexts.STATUS_REPEAT_RESTORED);
-        changed();
-    }
-
-    public boolean isDirty() {
-        return score > 0 || anyMark() || deckCount() > 0;
-    }
-
-    public void newGame() {
-        clearTimer();
-        removeHint();
-        endClearing();
-        plan = null;
-        status = IDLE;
-        phase = PH_READY;
-        moveShown = 0;
-        gained = 0;
-        finishedTotal = 0;
-        board = TetraCore.emptyBoard();
-        deck = new String[3];
-        score = 0;
-        stack.clear();
-        lastUndoneSig = null;
-        saveGame();
-        setStatus(TetraTexts.STATUS_NEW_GAME);
-        changed();
+    public boolean playing() {
+        return running && !paused;
     }
 }

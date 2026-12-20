@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.ColorDrawable;
+import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -21,11 +22,22 @@ import ru.antlegion.helper.ui.Theme;
 /** Окно приложения: главный экран с кнопкой «МОД», калькулятор, тетрамино и настройки. */
 public class MainActivity extends Activity implements Shell.Platform {
     private static final int REQ_NOTIF = 71;
+    private static final int REQ_CAPTURE = 72;
+    /** Действие: служба МОД просит показать системный запрос на захват экрана. */
+    public static final String ACTION_CAPTURE = "ru.antlegion.helper.action.ASK_CAPTURE";
+
+    private static volatile boolean foreground;
+
+    /** Открыто ли окно приложения прямо сейчас (тогда «игры на экране» нет). */
+    static boolean isForeground() {
+        return foreground;
+    }
 
     private AppCore core;
     private Shell shell;
     private AntView view;
     private boolean pendingStart;
+    private boolean pendingCapture, captureFromOverlay;
 
     private final Runnable barsListener = new Runnable() {
         @Override
@@ -42,6 +54,15 @@ public class MainActivity extends Activity implements Shell.Platform {
         view = new AntView(this, core, shell);
         setContentView(view);
         applyBars();
+        handleIntent(getIntent());
+    }
+
+    private void handleIntent(Intent i) {
+        if (i != null && ACTION_CAPTURE.equals(i.getAction())) {
+            pendingCapture = true;
+            captureFromOverlay = true;
+            i.setAction(null);
+        }
     }
 
     @Override
@@ -49,6 +70,12 @@ public class MainActivity extends Activity implements Shell.Platform {
         super.onStart();
         core.addListener(barsListener);
         applyBars();
+    }
+
+    @Override
+    protected void onPause() {
+        foreground = false;
+        super.onPause();
     }
 
     @Override
@@ -60,7 +87,11 @@ public class MainActivity extends Activity implements Shell.Platform {
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingStart && Settings.canDrawOverlays(this)) {
+        foreground = true;
+        if (pendingCapture) {
+            pendingCapture = false;
+            captureStart();
+        } else if (pendingStart && Settings.canDrawOverlays(this)) {
             pendingStart = false;
             modStart();
         } else {
@@ -91,6 +122,31 @@ public class MainActivity extends Activity implements Shell.Platform {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handleIntent(intent);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_CAPTURE) return;
+        if (resultCode == RESULT_OK && data != null) {
+            try {
+                Intent i = new Intent(this, CaptureService.class).setAction(CaptureService.ACTION_START)
+                    .putExtra(CaptureService.EXTRA_CODE, resultCode)
+                    .putExtra(CaptureService.EXTRA_DATA, data);
+                startForegroundService(i);
+            } catch (RuntimeException e) {
+                Sys.toast(this, "Не удалось включить захват экрана");
+            }
+        } else {
+            Sys.toast(this, "Захват экрана не разрешён");
+        }
+        view.invalidate();
+        if (captureFromOverlay) {
+            captureFromOverlay = false;
+            moveTaskToBack(true);
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -225,5 +281,61 @@ public class MainActivity extends Activity implements Shell.Platform {
     @Override
     public String version() {
         return Sys.version(this);
+    }
+
+    @Override
+    public void copyText(String text) {
+        Sys.copy(this, text);
+    }
+
+    @Override
+    public String pasteText() {
+        return Sys.paste(this);
+    }
+
+    @Override
+    public boolean captureRunning() {
+        return ScreenCapture.get().isActive();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void captureStart() {
+        try {
+            MediaProjectionManager m = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+            startActivityForResult(m.createScreenCaptureIntent(), REQ_CAPTURE);
+        } catch (RuntimeException e) {
+            Sys.toast(this, "На этом телефоне запрос на захват экрана недоступен");
+        }
+    }
+
+    @Override
+    public void captureStop() {
+        ScreenCapture.get().stop(this);
+        try {
+            startService(new Intent(this, CaptureService.class).setAction(CaptureService.ACTION_STOP));
+        } catch (RuntimeException ignored) {
+        }
+        view.invalidate();
+    }
+
+    @Override
+    public void captureSnapshot() {
+        ScreenCapture.snapshot(this, null, null, 600L);
+    }
+
+    @Override
+    public String captureStatus() {
+        return ScreenCapture.get().status();
+    }
+
+    @Override
+    public void openAccessibilitySettings() {
+        Sys.accessibilitySettings(this);
+    }
+
+    @Override
+    public void captureDeleteSnapshots() {
+        ScreenCapture.cleanSnapshotsAsync(this);
     }
 }

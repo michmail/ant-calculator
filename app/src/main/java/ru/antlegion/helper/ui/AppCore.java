@@ -2,8 +2,12 @@ package ru.antlegion.helper.ui;
 
 import java.util.ArrayList;
 
+import ru.antlegion.helper.ai.AiAccess;
+import ru.antlegion.helper.ai.AiAgent;
+import ru.antlegion.helper.ai.Scheduler;
+
 /**
- * Общее состояние приложения: настройки, модели калькулятора и тетрамино. Одно на процесс — его используют и окно
+ * Общее состояние приложения: настройки и модели калькулятора и игр сайта. Одно на процесс — его используют и окно
  * приложения, и плавающая панель МОД, поэтому данные в них всегда одинаковые.
  */
 public final class AppCore {
@@ -64,6 +68,10 @@ public final class AppCore {
     public final Settings settings = new Settings();
     public final CalcModel calc = new CalcModel();
     public final TetraModel tetra;
+    public final TrapModel trap = new TrapModel();
+    public final FlowerModel flower = new FlowerModel();
+    /** ИИ-автопилот: сам смотрит на экран игры и нажимает. Движок ИИ подключается позже через ai.setBrain(...). */
+    public final AiAgent ai;
 
     private final ArrayList<Runnable> listeners = new ArrayList<Runnable>();
     private String savedSettings = "", savedCalc = "";
@@ -71,11 +79,40 @@ public final class AppCore {
     public AppCore(Store store, Clock clock) {
         this.store = store;
         this.clock = clock;
+        ai = new AiAgent(new Scheduler() {
+            @Override
+            public void post(Runnable r, long delayMs) {
+                AppCore.this.clock.post(r, delayMs);
+            }
+
+            @Override
+            public void cancel(Runnable r) {
+                AppCore.this.clock.cancel(r);
+            }
+        }, new AiAccess(new AiAccess.Store() {
+            @Override
+            public String get(String key, String def) {
+                return AppCore.this.store.get(key, def);
+            }
+
+            @Override
+            public void put(String key, String value) {
+                AppCore.this.store.put(key, value);
+            }
+        }, AiAccess.systemDay()));
+        ai.addListener(new Runnable() {
+            @Override
+            public void run() {
+                invalidate();
+            }
+        });
         settings.load(store);
         Theme.apply(settings.dark);
         calc.load(store);
         tetra = new TetraModel(this);
         tetra.load(store);
+        trap.load(store);
+        flower.load(store);
         savedSettings = settings.encode();
         savedCalc = calc.encode();
     }
@@ -105,6 +142,9 @@ public final class AppCore {
             savedCalc = c;
             calc.save(store);
         }
+        tetra.saveIfChanged(store);
+        trap.saveIfChanged(store);
+        flower.saveIfChanged(store);
     }
 
     public void applyTheme() {

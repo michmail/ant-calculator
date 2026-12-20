@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ant Legion Helper</string>
+    <string name="accessibility_service_label">Ant Legion Helper — нажатия</string>
+    <string name="accessibility_description">Выполняет нажатия и перетаскивания в игре только когда вы запустили ИИ-помощника, и останавливается кнопкой «Стоп». Содержимое экранов не читает и никуда не отправляет.</string>
 </resources>

@@ -1,7 +1,6 @@
 package ru.antlegion.helper.ui;
 
 import ru.antlegion.helper.core.CalcTexts;
-import ru.antlegion.helper.core.TetraTexts;
 
 /**
  * Оболочка приложения: шапка, главный экран, настройки и переходы между инструментами.
@@ -33,15 +32,40 @@ public final class Shell implements Ui.Screen {
         void requestBatterySettings();
 
         String version();
+
+        /** Буфер обмена (для экспорта/импорта «Цветочной доски»). */
+        void copyText(String text);
+
+        String pasteText();
+
+        /** Захват экрана: идёт ли он, запуск (системный запрос), остановка, снимок в галерею, состояние для показа. */
+        boolean captureRunning();
+
+        void captureStart();
+
+        void captureStop();
+
+        void captureSnapshot();
+
+        String captureStatus();
+
+        /** Открыть системные «Специальные возможности» — там пользователь включает службу нажатий. */
+        void openAccessibilitySettings();
+
+        /** Стереть все снимки экрана, сохранённые приложением. */
+        void captureDeleteSnapshots();
     }
 
-    public static final int HOME = 0, CALC = 1, TETRA = 2, SETTINGS = 3;
+    public static final int HOME = 0, CALC = 1, TETRA = 2, SETTINGS = 3, TRAP = 4, FLOWER = 5, AI = 6;
     public static final float HEADER_H = 50f;
 
     private final AppCore core;
     private final Platform pf;
     private final CalcScreen calc;
     private final TetraScreen tetra;
+    private final TrapScreen trap;
+    private final FlowerScreen flower;
+    private final AiScreen ai;
     public int screen = HOME;
     private boolean backReq;
     private String lastSettings = "";
@@ -51,6 +75,9 @@ public final class Shell implements Ui.Screen {
         this.pf = pf;
         this.calc = new CalcScreen(core);
         this.tetra = new TetraScreen(core);
+        this.trap = new TrapScreen(core);
+        this.flower = new FlowerScreen(core, pf);
+        this.ai = new AiScreen(core, pf);
         lastSettings = core.settings.encode();
     }
 
@@ -58,12 +85,26 @@ public final class Shell implements Ui.Screen {
         return tetra;
     }
 
+    public TrapScreen trapScreen() {
+        return trap;
+    }
+
+    public FlowerScreen flowerScreen() {
+        return flower;
+    }
+
     public void open(int s) {
         screen = s;
     }
 
     private boolean childModal() {
-        return screen == CALC ? calc.modalOpen() : screen == TETRA ? tetra.modalOpen() : false;
+        switch (screen) {
+            case CALC: return calc.modalOpen();
+            case TETRA: return tetra.modalOpen();
+            case TRAP: return trap.modalOpen();
+            case FLOWER: return flower.modalOpen();
+            default: return false;
+        }
     }
 
     /** Можно ли «вернуться» внутри оболочки (закрыть окно или уйти на главный экран). */
@@ -76,18 +117,26 @@ public final class Shell implements Ui.Screen {
         core.invalidate();
     }
 
+    /** {название, категория, статус на сайте, описание, экран (0 — пока нет в приложении)} — как на главной странице сайта. */
     private static final String[][] TOOLS = {
         {"Калькулятор постройки войск", "Продвинутый калькулятор", "Тестирование",
-            "Прокачивайте войска без лишних трат: ресурсы и ускорения для закрытия бафа на пне.", "1"},
-        {"Мудрость муравьёв: тетрамино", "Тактическая игра", "Готово",
-            "Собирайте тетрамино, просчитывайте ходы и тренируйте тактическое мышление.", "2"},
-        {"Муравьи в ловушке", "Тактическая игра", "Скоро", "Соберите линии из пяти клеток и избегайте ловушек.", "0"},
-        {"Цветочная доска", "Конструктор узоров", "Скоро", "Находите сильные комбинации и расставляйте цветы на доске.", "0"},
-        {"Наследия Ant Legion", "Справочник наследий", "Скоро", "Подберите наследия под свою армию: поиск, фильтры, ориентиры.", "0"},
-        {"AI-помощник приключений", "AI-помощник прохождения", "Скоро", "Подсказки лучшего хода в «Приключениях».", "0"},
-        {"Сортировка колб", "Головоломка", "В разработке", "Разливайте цвета по колбам и находите идеальную последовательность.", "0"},
-        {"Уничтожение блоков", "Головоломка", "В разработке", "Планируйте расширение на поле из шестиугольных плит.", "0"},
-        {"Симулятор получения наследий", "Симулятор", "В разработке", "Какие наследия можно получить в Пещере развития.", "0"},
+            "Прокачивайте войска без лишних трат: калькулятор покажет ресурсы и ускорения для закрытия бафа на пне.", "1"},
+        {"Мудрость муравьев: тетрамино", "Тактическая игра", "Готово",
+            "Собирайте тетрамино, просчитывайте ходы и тренируйте тактическое мышление в коротких увлекательных партиях.", "2"},
+        {"Муравьи в ловушке", "Тактическая игра", "Готово",
+            "Соберите линии из пяти клеток, избегайте ловушек и проверьте, насколько далеко заведёт вас стратегия.", "4"},
+        {"Цветочная Доска", "Конструктор узоров", "Готово",
+            "Находите сильные комбинации и расставляйте цветы на доске так, чтобы каждый ход работал на результат.", "5"},
+        {"Наследия Ant Legion", "Справочник наследий", "Готово",
+            "Подберите наследия под свою армию: быстрый поиск, фильтры и готовые ориентиры для стратегии.", "0"},
+        {"AI-помощник Приключений", "AI-помощник прохождения", "Тестирование",
+            "AI-помощник подскажет лучший ход в «Приключениях», поможет пройти сложные этапы и не терять темп.", "0"},
+        {"Сортировка Колб", "Головоломка", "В разработке",
+            "Разливайте цвета по колбам, находите идеальную последовательность ходов и решайте головоломку без спешки.", "0"},
+        {"Уничтожение блоков", "Головоломка", "В разработке",
+            "Планируйте расширение на поле из шестиугольных плит: точный расчёт ходов и больше контроля над каждым решением.", "0"},
+        {"Симулятор получения наследий", "Симулятор", "В разработке",
+            "Узнайте, какие наследия можно получить в Пещере развития, и испытайте удачу в симуляторе.", "0"},
     };
 
     // ------------------------------------------------------------------ кадр
@@ -98,6 +147,8 @@ public final class Shell implements Ui.Screen {
             backReq = false;
             if (screen == CALC && calc.modalOpen()) calc.closeModal(ui);
             else if (screen == TETRA && tetra.modalOpen()) tetra.closeModal();
+            else if (screen == TRAP && trap.modalOpen()) trap.closeModal();
+            else if (screen == FLOWER && flower.modalOpen()) flower.closeModal(ui);
             else if (screen != HOME) screen = HOME;
         }
         boolean overlay = pf.isOverlay();
@@ -115,6 +166,9 @@ public final class Shell implements Ui.Screen {
         switch (screen) {
             case CALC: calc.frame(ui); break;
             case TETRA: tetra.frame(ui); break;
+            case TRAP: trap.frame(ui); break;
+            case FLOWER: flower.frame(ui); break;
+            case AI: ai.frame(ui); break;
             case SETTINGS: settings(ui); break;
             default: home(ui); break;
         }
@@ -129,6 +183,9 @@ public final class Shell implements Ui.Screen {
         switch (screen) {
             case CALC: return "Калькулятор войск";
             case TETRA: return "Тетрамино";
+            case TRAP: return "Муравьи в ловушке";
+            case FLOWER: return "Цветочная доска";
+            case AI: return "ИИ-помощник";
             case SETTINGS: return "Настройки МОД";
             default: return Config.APP_NAME;
         }
@@ -189,6 +246,7 @@ public final class Shell implements Ui.Screen {
         float h = ui.availH() - ui.y;
         ui.scrollBegin("home", h);
         if (!pf.isOverlay()) modCard(ui);
+        aiCard(ui);
         ui.heading("Инструменты");
         for (int i = 0; i < TOOLS.length; i++) {
             String[] t = TOOLS[i];
@@ -196,7 +254,8 @@ public final class Shell implements Ui.Screen {
             boolean live = target != 0;
             float tw = ui.w - 24;
             float lh1 = ui.textHeight(t[0], tw - 96, Ui.T_BODY, true);
-            float lh2 = ui.textHeight(t[3], tw, Ui.T_SMALL + 0.5f, false);
+            String desc = live ? t[3] : t[3] + "\nСкоро в приложении.";
+            float lh2 = ui.textHeight(desc, tw, Ui.T_SMALL + 0.5f, false);
             float ch = 12 + Math.max(lh1, 22f) + 16 + lh2 + 12;
             boolean click = ui.btn(ui.x, ui.y, ui.w, ch, null, 0, Ui.SECONDARY, live, false, Ui.T_BODY);
             ui.tagLast(t[0]);
@@ -209,14 +268,15 @@ public final class Shell implements Ui.Screen {
             cy = ui.y + 12 + Math.max(lh1, 22f);
             ui.text(t[1], cx, cy, Ui.T_SMALL, false, Theme.ACCENT_TEXT);
             cy += 16;
-            for (String ln : ui.wrap(t[3], tw, Ui.T_SMALL + 0.5f, false)) {
+            for (String ln : ui.wrap(desc, tw, Ui.T_SMALL + 0.5f, false)) {
                 ui.text(ln, cx, cy, Ui.T_SMALL + 0.5f, false, Theme.INK2);
                 cy += Ui.lineH(Ui.T_SMALL + 0.5f);
             }
             ui.y += ch + 8;
-            if (click) screen = target == 1 ? CALC : TETRA;
+            if (click) screen = target == 1 ? CALC : target == 2 ? TETRA : target == 4 ? TRAP : FLOWER;
         }
         ui.space(4);
+        captureCard(ui);
         ui.cardBegin();
         ui.heading("Подписка и доступ");
         ui.body("Оплата подписки — только через браузер на сайте. Аккаунты и доступы появятся позже.");
@@ -230,6 +290,42 @@ public final class Shell implements Ui.Screen {
         ui.label("Версия " + pf.version() + ". Неофициальное приложение для игроков, не связано с разработчиками игры.", Ui.T_SMALL, false, Theme.MUTED);
         ui.space(20);
         ui.scrollEnd();
+    }
+
+    private void aiCard(Ui ui) {
+        boolean on = core.ai.active();
+        ui.cardBegin(Theme.PANEL, on ? Theme.LEAF : Theme.AMBER_EDGE);
+        ui.heading("ИИ-помощник");
+        ui.body("Выберите задачу — ИИ по картинке экрана сам решит, что лучше, и расставит всё в игре. Тетрамино, калькулятор войск, "
+            + "ловушка, цветочная доска. Сначала бесплатно.");
+        String st = core.ai.status();
+        if (on && st.length() > 0) ui.label(st, Ui.T_SMALL, true, Theme.LEAF_INK);
+        if (ui.button(on ? "Открыть автопилот" : "Автопилот ИИ", Icons.STAR, Ui.PRIMARY, 48)) screen = AI;
+        ui.cardEnd();
+    }
+
+    private void captureCard(Ui ui) {
+        boolean on = pf.captureRunning();
+        ui.cardBegin(Theme.PANEL, on ? Theme.LEAF : Theme.LINE);
+        ui.heading("Захват экрана");
+        ui.body("Приложение получает картинку экрана — ИИ-помощник по ней понимает, что происходит в игре. "
+            + "Кадры остаются на телефоне и никуда не отправляются.");
+        String st = pf.captureStatus();
+        if (st != null && st.length() > 0) ui.label(st, Ui.T_SMALL, true, on ? Theme.LEAF_INK : Theme.MUTED);
+        if (!on) {
+            if (ui.button("Включить захват", Icons.PLAY, Ui.PRIMARY, 48)) pf.captureStart();
+            ui.hint("Android спросит разрешение — выберите «Весь экран». Игры с защитой от записи могут показывать чёрный кадр.");
+        } else {
+            ui.row(1.2f, 1f);
+            ui.cell(0);
+            if (ui.button("Снимок в галерею", Ui.SECONDARY)) pf.captureSnapshot();
+            ui.cell(1);
+            if (ui.button("Выключить", Ui.DANGER)) pf.captureStop();
+            ui.rowEnd();
+        }
+        if (ui.button("Удалить сохранённые снимки", Ui.GHOST)) pf.captureDeleteSnapshots();
+        ui.hint("Снимки удаляются сами через сутки. Автопилот кадры нигде не сохраняет.");
+        ui.cardEnd();
     }
 
     private void modCard(Ui ui) {
