@@ -7,6 +7,8 @@ compatibility_date = "2025-01-01"
 AI_BASE_URL = "https://api.example.com/v1"
 AI_MODEL = "gemini-2.5-flash-lite"
 FREE_STEPS = "40"
+# "0" — токен не нужен (проверка). Для боевого режима поставьте "1" и в приложении Config.AI_REQUIRE_TOKEN = true
+REQUIRE_TOKEN = "0"
 
 # Секреты (команды в README-SERVER.txt): AI_KEY, TOKEN_SECRET
 # Для привязки токена к устройству и суточного лимита бесплатного плана создайте KV и раскомментируйте:

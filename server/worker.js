@@ -103,11 +103,13 @@ export default {
     const nowSec = Math.floor(Date.now() / 1000);
 
     const auth = req.headers.get("authorization") || "";
-    const t = await checkToken(auth.replace(/^Bearer\s+/i, ""), env.TOKEN_SECRET, nowSec);
+    // REQUIRE_TOKEN = "0" — режим проверки: токен не нужен (включать только на время тестов, иначе чужие потратят ваш ИИ)
+    const open = String(env.REQUIRE_TOKEN) === "0";
+    const t = open ? { ok: true, plan: "P", exp: nowSec + 3600, id: "open" } : await checkToken(auth.replace(/^Bearer\s+/i, ""), env.TOKEN_SECRET, nowSec);
     if (!t.ok) return jsonResp({ kind: "error", message: t.why === "expired" ? "подписка истекла" : "токен не принят" }, 401);
 
     const device = (req.headers.get("x-device") || "").slice(0, 64);
-    if (env.KV) {
+    if (env.KV && !open) {
       // токен привязывается к первому устройству, которое его использовало
       const k = `dev:${t.id}`;
       const bound = await env.KV.get(k);

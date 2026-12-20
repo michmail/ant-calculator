@@ -23,7 +23,7 @@ public final class HttpNet implements RemoteBrain.Net {
             c.setReadTimeout(50000);
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            c.setRequestProperty("Authorization", "Bearer " + token);
+            if (token != null && token.length() > 0) c.setRequestProperty("Authorization", "Bearer " + token);
             c.setRequestProperty("X-Device", device);
             byte[] data = json.getBytes("UTF-8");
             c.setFixedLengthStreamingMode(data.length);

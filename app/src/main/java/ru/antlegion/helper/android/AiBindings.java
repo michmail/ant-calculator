@@ -24,7 +24,7 @@ final class AiBindings {
         final Handler main = new Handler(Looper.getMainLooper());
 
         // ИИ-движок: ваш сервер (адрес в Config.AI_SERVER_URL). Кадр сжимается в JPEG прямо перед отправкой и нигде не хранится.
-        core.ai.setBrain(new RemoteBrain(Config.AI_SERVER_URL, core.ai.access(), new RemoteBrain.FrameEncoder() {
+        RemoteBrain remote = new RemoteBrain(Config.AI_SERVER_URL, core.ai.access(), new RemoteBrain.FrameEncoder() {
             @Override
             public byte[] jpeg(Object frame, int maxSide) {
                 Bitmap b = (Bitmap) frame;
@@ -36,7 +36,9 @@ final class AiBindings {
                 if (s != b) s.recycle();
                 return o.toByteArray();
             }
-        }, new HttpNet()));
+        }, new HttpNet());
+        remote.requireToken = Config.AI_REQUIRE_TOKEN;
+        core.ai.setBrain(remote);
 
         core.ai.setFrameSource(new FrameSource() {
             @Override

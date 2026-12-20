@@ -16,5 +16,11 @@ public final class Config {
      */
     public static final String AI_SERVER_URL = "";
 
+    /**
+     * true — для ИИ нужен токен подписки (блок «Доступ к ИИ»). Пока идёт проверка — false: токен не нужен.
+     * При включении поставьте REQUIRE_TOKEN = "1" и в server/wrangler.toml.
+     */
+    public static final boolean AI_REQUIRE_TOKEN = false;
+
     public static final String APP_NAME = "Ant Legion Helper";
 }

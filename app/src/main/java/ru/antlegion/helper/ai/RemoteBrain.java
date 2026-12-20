@@ -35,6 +35,8 @@ public final class RemoteBrain implements AiBrain {
     /** Сколько ходов Тетрамино делать за один запрос (быстрее и дешевле). */
     public int tetraBatch = 3;
     public int maxSide = 1024;
+    /** false — токен не нужен (режим проверки); true — без токена движок не запускается. */
+    public boolean requireToken = false;
     private volatile int gen;
 
     public RemoteBrain(String url, AiAccess access, FrameEncoder enc, Net net) {
@@ -51,7 +53,7 @@ public final class RemoteBrain implements AiBrain {
 
     @Override
     public boolean ready() {
-        return url.length() > 0 && access.token().length() > 0;
+        return url.length() > 0 && (!requireToken || access.token().length() > 0);
     }
 
     @Override

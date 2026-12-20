@@ -43,7 +43,7 @@ public final class AiScreen {
             controlCard(ui);
         }
         condCard(ui);
-        accessCard(ui);
+        if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
         modeCard(ui, !active);
         logCard(ui);
         tariffCard(ui);

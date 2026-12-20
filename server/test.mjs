@@ -76,5 +76,11 @@ check((await worker.fetch(req(F, good, "anything"), env2)).status === 200, "no K
 // кадры не сохраняются: KV содержит только служебные ключи
 check([...kvStore.keys()].every((k) => k.startsWith("dev:") || k.startsWith("use:")), "nothing stored but counters");
 
+// режим проверки без токена
+const envOpen = { ...env, REQUIRE_TOKEN: "0", KV: undefined };
+providerAnswer = '{"kind":"wait"}';
+check((await worker.fetch(req("", good), envOpen)).status === 200, "open mode works without token");
+check((await worker.fetch(req("", good), { ...env, REQUIRE_TOKEN: "1" })).status === 401, "REQUIRE_TOKEN=1 needs token");
+
 console.log(`worker test ok=${ok} bad=${bad}`);
 process.exit(bad ? 1 : 0);
