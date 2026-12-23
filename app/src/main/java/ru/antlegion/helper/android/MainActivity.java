@@ -232,7 +232,13 @@ public class MainActivity extends Activity implements Shell.Platform {
 
     @Override
     public void openUrl(String url) {
-        Sys.openUrl(this, url);
+        if (url != null && url.startsWith("https://michmail.github.io/Proba/")) {
+            Intent i = new Intent(this, WebToolsActivity.class);
+            i.putExtra(WebToolsActivity.EXTRA_URL, url);
+            startActivity(i);
+        } else {
+            Sys.openUrl(this, url);
+        }
     }
 
     @Override
