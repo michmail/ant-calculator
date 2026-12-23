@@ -48,6 +48,16 @@ public final class WebToolsActivity extends Activity {
         title.setTextSize(15);
         title.setPadding(dp(8), 0, 0, 0);
         bar.addView(title, new LinearLayout.LayoutParams(0, dp(44), 1));
+        Button ai = new Button(this);
+        ai.setText("ИИ");
+        ai.setAllCaps(false);
+        ai.setOnClickListener(v -> {
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.putExtra(MainActivity.EXTRA_OPEN_AI, true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+        });
+        bar.addView(ai, new LinearLayout.LayoutParams(dp(56), dp(44)));
         root.addView(bar);
 
         HorizontalScrollView navScroll = new HorizontalScrollView(this);
