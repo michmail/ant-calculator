@@ -25,6 +25,7 @@ public class MainActivity extends Activity implements Shell.Platform {
     private static final int REQ_CAPTURE = 72;
     /** Действие: служба МОД просит показать системный запрос на захват экрана. */
     public static final String ACTION_CAPTURE = "ru.antlegion.helper.action.ASK_CAPTURE";
+    public static final String EXTRA_OPEN_AI = "open_ai";
 
     private AppCore core;
     private Shell shell;
@@ -51,6 +52,10 @@ public class MainActivity extends Activity implements Shell.Platform {
     }
 
     private void handleIntent(Intent i) {
+        if (i != null && i.getBooleanExtra(EXTRA_OPEN_AI, false)) {
+            shell.open(Shell.AI);
+            i.removeExtra(EXTRA_OPEN_AI);
+        }
         if (i != null && ACTION_CAPTURE.equals(i.getAction())) {
             pendingCapture = true;
             captureFromOverlay = true;
@@ -232,7 +237,13 @@ public class MainActivity extends Activity implements Shell.Platform {
 
     @Override
     public void openUrl(String url) {
-        Sys.openUrl(this, url);
+        if (url != null && url.startsWith("https://michmail.github.io/Proba/")) {
+            Intent i = new Intent(this, WebToolsActivity.class);
+            i.putExtra(WebToolsActivity.EXTRA_URL, url);
+            startActivity(i);
+        } else {
+            Sys.openUrl(this, url);
+        }
     }
 
     @Override
