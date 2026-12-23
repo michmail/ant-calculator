@@ -26,7 +26,8 @@ public final class WebToolsActivity extends Activity {
 
     private static final String[][] TOOLS = {
         {"Главная", ""}, {"Наследия", "legacy/"}, {"Приключения", "adventures/"},
-        {"Сортировка колб", "sortirovka/"}, {"Уничтожение блоков", "hex/"}
+        {"Сортировка колб", "sortirovka/"}, {"Уничтожение блоков", "hex/"},
+        {"Кузница янтаря", "amber-forge/"}
     };
 
     @Override protected void onCreate(Bundle state) {
