@@ -132,6 +132,8 @@ public final class Shell implements Ui.Screen {
             "Играй в головоломку с цветными колбами и проверяй последовательность ходов.", "9"},
         {"Уничтожение блоков", "Головоломка", "С сайта",
             "Играй в головоломку на шестиугольном поле.", "10"},
+        {"Кузница янтаря", "Симулятор наследий", "С сайта",
+            "Симулятор получения и улучшения наследий из Кузницы янтаря.", "11"},
     };
 
     // ------------------------------------------------------------------ кадр
@@ -277,6 +279,7 @@ public final class Shell implements Ui.Screen {
                 else if (target == 8) pf.openUrl("https://michmail.github.io/Proba/adventures/");
                 else if (target == 9) pf.openUrl("https://michmail.github.io/Proba/sortirovka/");
                 else if (target == 10) pf.openUrl("https://michmail.github.io/Proba/hex/");
+                else if (target == 11) pf.openUrl("https://michmail.github.io/Proba/amber-forge/");
             }
         }
         ui.space(4);
