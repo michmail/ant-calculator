@@ -112,7 +112,13 @@ public final class TetraPlanner {
         SearchNode(int[] b,boolean[] u,Move f,int c,int s){board=b;used=u;first=f;cleared=c;depthScore=s;}
     }
 
-    private static int usedCount(boolean[] used) {\n        int n=0;\n        for (boolean v : used) if (v) n++;\n        return n;\n    }\n\n    private static String boardKey(int[] b) {
+    private static int usedCount(boolean[] used) {
+        int n=0;
+        for (boolean v : used) if (v) n++;
+        return n;
+    }
+
+    private static String boardKey(int[] b) {
         StringBuilder s=new StringBuilder(b.length);
         for(int v:b)s.append(v==0?'0':'1');
         return s.toString();
