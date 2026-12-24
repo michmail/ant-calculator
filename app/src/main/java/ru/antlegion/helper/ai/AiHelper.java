@@ -123,7 +123,7 @@ public final class AiHelper {
     public String problem() {
         if (!brain.ready()) return brain.notReadyReason();
         if (frames == null || !frames.ready()) return frames == null ? "Захват экрана недоступен" : frames.notReadyReason();
-        if (!access.allowed()) return "Бесплатный лимит на сегодня исчерпан";
+        if (brain.requiresAccess() && !access.allowed()) return "Бесплатный лимит на сегодня исчерпан";
         return null;
     }
 
@@ -363,7 +363,7 @@ public final class AiHelper {
         }
         releaseFrame();
         heldFrame = frame;
-        status = "ИИ анализирует новый экран…";
+        status = brain.requiresAccess() ? "Сервер анализирует новый экран…" : "Локально распознаю экран…";
         changed();
         String[] recent = lines.toArray(new String[0]);
         AiObservation obs = new AiObservation(task, goal, frame, w, h, scale, step, "", recent, rotateAllowed);
@@ -433,7 +433,7 @@ public final class AiHelper {
     private void onDecision(int id, AiDecision d, float scale) {
         releaseFrame();
         if (d.status == AiDecision.ERROR) {
-            fail("Ошибка ИИ: " + d.message);
+            fail("Ошибка распознавания: " + d.message);
             return;
         }
         // координаты ИИ — в пикселях кадра; кадр = экран × scale
