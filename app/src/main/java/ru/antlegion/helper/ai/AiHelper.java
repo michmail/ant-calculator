@@ -175,6 +175,7 @@ public final class AiHelper {
     public void solveSortManually(String[] flasks, int capacity) {
         ru.antlegion.helper.core.SortCore.Analysis analysis = ru.antlegion.helper.core.SortCore.analyze(flasks, capacity);
         if (!analysis.errors.isEmpty()) { showManualResult("Проверьте поле: " + analysis.errors.get(0)); return; }
+        if (analysis.total == 0) { showManualResult("Заполните колбы перед расчётом."); return; }
         if (analysis.unknown > 0) { showManualResult("Есть скрытые цвета (?): откройте их вручную и повторите расчёт."); return; }
         ru.antlegion.helper.core.SortCore.Solution solution =
             ru.antlegion.helper.core.SortCore.solve(flasks, capacity, false, 120000);
