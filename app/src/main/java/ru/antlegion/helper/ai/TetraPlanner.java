@@ -82,7 +82,7 @@ public final class TetraPlanner {
                                 int score=cumulative*10000+TetraCore.heuristic(state)*20+emptySpaceScore(state);
                                 SearchNode candidate=new SearchNode(state,used,first,cumulative,score);
                                 next.add(candidate);
-                                if(best==null || candidate.depthScore>best.depthScore) best=candidate;
+                                if(best==null || usedCount(candidate.used)>usedCount(best.used) ||\n                                    (usedCount(candidate.used)==usedCount(best.used) && candidate.depthScore>best.depthScore)) best=candidate;
                             }
                         }
                     }
