@@ -142,6 +142,22 @@ public final class AiHelper {
         changed();
     }
 
+    /** Муравьи в ловушке: подсказка считается локально по вручную отмеченным клеткам. */
+    public void solveTrapManually(boolean[] opened, boolean createMode, int schemeId) {
+        ru.antlegion.helper.core.TrapCore core = new ru.antlegion.helper.core.TrapCore(new ru.antlegion.helper.core.TrapCore.Rnd() {
+            @Override public double next() { return 0; }
+        });
+        core.loadState(createMode ? ru.antlegion.helper.core.TrapCore.CREATE : ru.antlegion.helper.core.TrapCore.AVOID, opened, schemeId);
+        if (core.gameOver) {
+            showManualResult("Партия завершена: новых ходов нет.");
+        } else if (core.hint < 0) {
+            showManualResult("Подходящих закрытых клеток нет.");
+        } else {
+            showManualResult("Рекомендуемая клетка: строка " + (core.hint / 5 + 1) + ", столбец " + (core.hint % 5 + 1) + ".\\n" +
+                (createMode ? "Режим создания линий, схема " + schemeId + "." : "Режим избегания линий.") + "\\nРешение рассчитано локально.");
+        }
+    }
+
     /** Цветочная доска: расчёт выполняется локально, без OCR и интернета. */
     public void solveFlowerManually(String unit, List<Object> board) {
         java.util.Map<String, Object> reading = new java.util.HashMap<String, Object>();
