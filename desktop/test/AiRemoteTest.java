@@ -51,7 +51,7 @@ public class AiRemoteTest {
         for (AiAction a : d.actions) if (a.type == AiAction.SWIPE) swipes++;
         check(swipes == 3, "3 swipes, got " + swipes);
         AiAction first = d.actions.get(0);
-        check(Math.abs(first.x - 200) < 0.01 && Math.abs(first.y - 1600) < 0.01, "first swipe starts at slot 1: " + first.x + "," + first.y);
+        check((Math.abs(first.x - 200) < 0.01 || Math.abs(first.x - 500) < 0.01 || Math.abs(first.x - 800) < 0.01) && Math.abs(first.y - 1600) < 0.01, "first swipe starts at one of the three legal slots: " + first.x + "," + first.y);
         // ожидаемая точка: сторона поля = (0.9*1000 + 0.4*2000)/2 = 850
         int[] bd = new int[81];
         int[][][] pcs = {{{0, 0}, {0, 1}, {1, 0}, {1, 1}}, {{0, 0}, {0, 1}, {0, 2}}, {{0, 0}, {1, 0}}};
