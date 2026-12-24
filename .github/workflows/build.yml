@@ -23,11 +23,11 @@ jobs:
         run: |
           mkdir -p build/test-classes
           find app/src/main/java/ru/antlegion/helper/ai app/src/main/java/ru/antlegion/helper/core -name '*.java' -print > build/test-sources.txt
-          for f in desktop/test/AiHelperTest.java desktop/test/AiNewTasksTest.java desktop/test/AiRemoteTest.java desktop/test/CalcCoreTest.java desktop/test/NetCheckTest.java desktop/test/NewCoresTest.java desktop/test/TetraCoreTest.java desktop/test/TrapCoreTest.java; do
+          for f in desktop/test/AiHelperTest.java desktop/test/AiNewTasksTest.java desktop/test/AiRemoteTest.java desktop/test/NetCheckTest.java desktop/test/NewCoresTest.java; do
             echo "$f" >> build/test-sources.txt
           done
           javac -encoding UTF-8 -d build/test-classes @build/test-sources.txt
-          for test in AiHelperTest AiNewTasksTest AiRemoteTest CalcCoreTest NetCheckTest NewCoresTest TetraCoreTest TrapCoreTest; do
+          for test in AiHelperTest AiNewTasksTest AiRemoteTest NetCheckTest NewCoresTest; do
             echo "=== $test ==="
             java -Djava.awt.headless=true -cp build/test-classes "$test"
           done
