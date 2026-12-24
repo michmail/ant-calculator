@@ -101,4 +101,65 @@ final class Widgets {
         if (ui.modalEnd() && res == 0) res = -1;
         return res;
     }
+
+    /** Цвета качества: Обычное, Хорошее, Редкое, Эпическое, Мифическое. */
+    static final int[] Q_COL = {0xFF9AA0A6, 0xFF4FA83D, 0xFF3F83D6, 0xFF9B51E0, 0xFFF59E0B};
+
+    /** Ряд переключателей-«чипов» с переносом строк. Возвращает выбранный индекс (labels[0] может быть «Все»). */
+    static int chips(Ui ui, String[] labels, int sel) {
+        float gap = 6f, h = 34f, x = ui.x, y = ui.y;
+        for (int i = 0; i < labels.length; i++) {
+            float w = ui.textW(labels[i], Ui.T_BODY, true) + 26f;
+            if (x + w > ui.x + ui.w && x > ui.x) {
+                x = ui.x;
+                y += h + gap;
+            }
+            if (ui.btn(x, y, Math.min(w, ui.w), h, labels[i], 0, Ui.CHIP, true, sel == i, Ui.T_BODY)) sel = i;
+            x += w + gap;
+        }
+        ui.y = y + h + ui.gap;
+        return sel;
+    }
+
+    /** Строка небольших «таблеток» с переносом; bg/fg по одной на таблетку. */
+    static void pills(Ui ui, String[] t, int[] bg, int[] fg) {
+        float gap = 6f, h = 24f, x = ui.x, y = ui.y;
+        for (int i = 0; i < t.length; i++) {
+            float w = ui.textW(t[i], Ui.T_SMALL, true) + 18f;
+            if (x + w > ui.x + ui.w && x > ui.x) {
+                x = ui.x;
+                y += h + gap;
+            }
+            ui.fillRRect(x, y, w, h, 12f, bg[i]);
+            ui.textC(t[i], x + w / 2f, y + h / 2f, Ui.T_SMALL, true, fg[i]);
+            x += w + gap;
+        }
+        ui.y = y + h + gap;
+    }
+
+    static int qBg(int q) {
+        return Theme.mix(Theme.PANEL3, Q_COL[Math.max(0, Math.min(4, q))], 0.35f);
+    }
+
+    /** Высота блока pills при заданной ширине (для расчёта высоты карточек). */
+    static float pillsH(Ui ui, String[] t, float width) {
+        float gap = 6f, h = 24f, x = 0, y = 0;
+        for (String s : t) {
+            float w = ui.textW(s, Ui.T_SMALL, true) + 18f;
+            if (x + w > width && x > 0) {
+                x = 0;
+                y += h + gap;
+            }
+            x += w + gap;
+        }
+        return y + h + gap;
+    }
+
+    /** Полоса-плашка с пояснением (например «Демонстрационные данные»). */
+    static void notice(Ui ui, String title, String text) {
+        ui.cardBegin(Theme.ST_TEST_BG, Theme.AMBER_EDGE);
+        ui.label(title, Ui.T_BODY, true, Theme.ST_TEST_TX);
+        ui.label(text, Ui.T_SMALL + 0.5f, false, Theme.ST_TEST_TX);
+        ui.cardEnd();
+    }
 }
