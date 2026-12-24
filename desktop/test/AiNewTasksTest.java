@@ -154,6 +154,22 @@ public class AiNewTasksTest {
             java.util.Arrays.fill(blocked, 1);
             check(TetraPlanner.best(blocked, pieces, false) == null, "tetra blocked board has no move");
         }
+        // Локальное распознавание сетки: синтетическое поле 9×9 без сети и внешних моделей.
+        {
+            int w=480,h=480;
+            int[] pixels=new int[w*h];
+            java.util.Arrays.fill(pixels,0xFFB8B8B8);
+            int left=60,top=60,cell=40;
+            for(int y=top;y<=top+9*cell;y++) for(int x=left;x<=left+9*cell;x++) {
+                if((x-left)%cell<2 || (y-top)%cell<2) pixels[y*w+x]=0xFF202020;
+            }
+            GridDetector.Result grid=GridDetector.detect(pixels,w,h,9,9);
+            check(grid!=null,"local grid detector finds 9x9");
+            if(grid!=null) {
+                check(Math.abs(grid.left-left)<=4 && Math.abs(grid.top-top)<=4,"local grid detector origin");
+                check(Math.abs(grid.cell-cell)<=3,"local grid detector cell size");
+            }
+        }
         System.out.println("ai new tasks ok=" + ok + " bad=" + bad);
         if (bad > 0) System.exit(1);
     }
