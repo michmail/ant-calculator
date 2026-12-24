@@ -72,12 +72,7 @@ public final class AiScreen {
         if (showing) {
             if (ai.message().length() > 0) ui.body(ai.message());
             for (String ln : ai.lines()) ui.label(ln, Ui.T_SMALL, false, Theme.INK2);
-            String nextProblem = problem();
-            ui.hint("Выполните показанное действие в игре, затем попросите проверить новый экран.");
-            if (ui.buttonOn("Я выполнил — проверить следующий шаг", Ui.PRIMARY, !busy && nextProblem == null)) {
-                if (ai.requestNextStep()) pf.collapse();
-            }
-            if (nextProblem != null) ui.label("Следующий шаг пока недоступен: " + nextProblem, Ui.T_SMALL, false, Theme.WARN_TX);
+            ui.hint("Выполните действие в игре. Помощник автоматически обновит подсказку после следующей проверки экрана.");
         }
         String problem = problem();
         if (!busy && problem != null) ui.label("Пока нельзя: " + problem, Ui.T_SMALL, false, Theme.WARN_TX);
@@ -395,13 +390,11 @@ public final class AiScreen {
         AiHelper ai = core.ai;
         ui.cardBegin();
         ui.heading("Обновление");
-        ai.autoRefresh = ui.toggle("Обновлять подсказки сами", ai.autoRefresh);
-        ui.hint(ai.autoRefresh ? "ИИ сам смотрит на экран и обновляет метки (не больше " + AiHelper.AUTO_MAX + " раз подряд). Нажимаете вы."
-            : "Метки появляются по кнопке «Подсказать».");
-        if (ai.autoRefresh) {
-            ui.label("Каждые " + ai.refreshSec + " с", Ui.T_BODY, false, Theme.INK2);
-            ai.refreshSec = Math.round(ui.slider("airefresh", ai.refreshSec, 3, 15, 1));
-        }
+        ai.autoRefresh = true;
+        ui.label("Автоматическое сопровождение включено", Ui.T_BODY, true, Theme.LEAF_INK);
+        ui.hint("Помощник сам повторно проверяет экран и обновляет подсказки. Игрок выполняет нажатия самостоятельно; подтверждать каждый шаг не нужно.");
+        ui.label("Интервал проверки: " + ai.refreshSec + " с", Ui.T_BODY, false, Theme.INK2);
+        ai.refreshSec = Math.round(ui.slider("airefresh", ai.refreshSec, 2, 5, 1));
         ui.cardEnd();
     }
 
