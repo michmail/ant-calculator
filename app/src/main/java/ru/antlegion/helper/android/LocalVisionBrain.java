@@ -42,19 +42,19 @@ final class LocalVisionBrain implements AiBrain {
                         result=AiDecision.waitAndLook("Локально ищу игровое поле "+rows+"×"+cols+". Уверенно найти сетку пока не удалось.");
                     } else {
                         CellClassifier.Colors colors=CellClassifier.cluster(grid.rgb,clusters);
-                        if(colors==null) result=AiDecision.needUser("Сетка "+rows+"×"+cols+" найдена, но цвета клеток прочитать не удалось.");
+                        if(colors==null) result=AiDecision.waitAndLook("Сетка "+rows+"×"+cols+" найдена, но цвета клеток прочитать не удалось. Жду следующего устойчивого кадра.");
                         else {
                             int[] counts=new int[clusters];
                             for(int label:colors.labels)if(label>=0&&label<clusters)counts[label]++;
                             int present=0;
                             for(int count:counts)if(count>0)present++;
-                            if(present<2) result=AiDecision.needUser("Сетка "+rows+"×"+cols+" найдена, но клетки недостаточно различимы.");
+                            if(present<2) result=AiDecision.waitAndLook("Сетка "+rows+"×"+cols+" найдена, но клетки пока недостаточно различимы. Жду изменения экрана.");
                             else if(obs.task==AiTask.TETRA)
-                                result=AiDecision.needUser("Поле Тетрамино 9×9 найдено локально. Следующий этап — надёжно распознать занятые клетки и три фигуры внизу; пока не буду выдавать ход наугад.");
+                                result=AiDecision.waitAndLook("Поле Тетрамино 9×9 найдено локально. Пока распознаю занятые клетки и три фигуры; случайный ход не показываю.");
                             else if(obs.task==AiTask.TRAP)
-                                result=AiDecision.needUser("Поле 5×5 найдено локально. Нужно дополнительно распознать режим игры и отличить открытые клетки от закрытых.");
+                                result=AiDecision.waitAndLook("Поле 5×5 найдено локально. Пока уточняю режим и состояние открытых клеток.");
                             else
-                                result=AiDecision.needUser("Цветочная доска 5×7 найдена локально, цвета разделены на "+present+" группы. Осталось распознать тип войск и проверить соответствие цветов.");
+                                result=AiDecision.waitAndLook("Цветочная доска 5×7 найдена локально, цвета разделены на "+present+" группы. Уточняю тип войск и соответствие цветов.");
                         }
                     }
                 } catch(Throwable e) {
