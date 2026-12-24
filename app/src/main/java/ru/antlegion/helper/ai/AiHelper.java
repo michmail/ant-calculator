@@ -356,7 +356,7 @@ public final class AiHelper {
         }
         lastFrameFingerprint = fingerprint;
         candidateFrameFingerprint = Long.MIN_VALUE;
-        if (!access.consume()) {
+        if (brain.requiresAccess() && !access.consume()) {
             frames.release(frame);
             fail("Бесплатный лимит на сегодня исчерпан");
             return;
