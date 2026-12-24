@@ -47,6 +47,9 @@ public final class RemoteBrain implements AiBrain {
     }
 
     @Override
+    public boolean requiresAccess() { return true; }
+
+    @Override
     public String name() {
         return url.length() == 0 ? "не подключён" : "ИИ-сервер";
     }
