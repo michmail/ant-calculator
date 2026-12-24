@@ -48,18 +48,96 @@ public final class TetraPlanner {
     private TetraPlanner() {
     }
 
-    /** Лучший ход среди фигур (null — ни одна не помещается). pieces[i] == null — слот пуст. */
+    /**
+     * Выбирает первый ход по поиску последовательности до трёх фигур.
+     * На каждом уровне рассматриваются все легальные размещения, затем сохраняются лучшие 64 состояния.
+     * Это существенно сильнее жадного выбора одного хода, но при ограничении ширины не является доказательством глобального оптимума.
+     */
     public static Move best(int[] board, int[][][] pieces, boolean rotate) {
-        Move best = null;
-        for (int i = 0; i < pieces.length; i++) {
-            if (pieces[i] == null || pieces[i].length == 0) continue;
-            TetraCore.Placement p = TetraCore.findBestPlacement(board, pieces[i], rotate);
-            if (p == null) continue;
-            // при равных очках берём фигуру покрупнее: её труднее поставить потом
-            int total = p.total * 10 + Math.min(9, pieces[i].length);
-            if (best == null || total > best.total) best = new Move(i, p.r, p.c, total, p.v, rotationsTo(pieces[i], p.v));
+        if (board == null || board.length != TetraCore.SIZE*TetraCore.SIZE || pieces == null) return null;
+        final int width = 64;
+        ArrayList<SearchNode> beam = new ArrayList<SearchNode>();
+        beam.add(new SearchNode(board.clone(), new boolean[pieces.length], null, 0, 0));
+        SearchNode best = null;
+        for (int depth=0; depth<pieces.length; depth++) {
+            ArrayList<SearchNode> next = new ArrayList<SearchNode>();
+            for (SearchNode node : beam) {
+                for (int slot=0; slot<pieces.length; slot++) {
+                    if (node.used[slot] || pieces[slot]==null || pieces[slot].length==0) continue;
+                    List<int[][]> variants = rotate ? TetraCore.variants(pieces[slot])
+                        : java.util.Collections.singletonList(TetraCore.normalize(pieces[slot]));
+                    for (int[][] shape : variants) {
+                        int h=TetraCore.height(shape), w=TetraCore.width(shape);
+                        for (int row=0; row<=TetraCore.SIZE-h; row++) {
+                            for (int col=0; col<=TetraCore.SIZE-w; col++) {
+                                if (!TetraCore.canPlace(node.board,shape,row,col)) continue;
+                                int[] state=node.board.clone();
+                                TetraCore.place(state,shape,row,col,1);
+                                int cleared=TetraCore.clearCompletedLines(state);
+                                boolean[] used=node.used.clone();
+                                used[slot]=true;
+                                int cumulative=node.cleared+cleared;
+                                Move first=node.first;
+                                if(first==null) first=new Move(slot,row,col,cleared*1000+TetraCore.heuristic(state),shape,rotationsTo(pieces[slot],shape));
+                                int score=cumulative*10000+TetraCore.heuristic(state)*20+emptySpaceScore(state);
+                                SearchNode candidate=new SearchNode(state,used,first,cumulative,score);
+                                next.add(candidate);
+                                if(best==null || candidate.depthScore>best.depthScore) best=candidate;
+                            }
+                        }
+                    }
+                }
+            }
+            if(next.isEmpty()) break;
+            java.util.Collections.sort(next,new java.util.Comparator<SearchNode>() {
+                @Override public int compare(SearchNode a, SearchNode b) {
+                    return a.depthScore==b.depthScore ? 0 : (a.depthScore>b.depthScore ? -1 : 1);
+                }
+            });
+            beam.clear();
+            int keep=Math.min(width,next.size());
+            java.util.HashSet<String> seen=new java.util.HashSet<String>();
+            for(int i=0;i<next.size() && beam.size()<keep;i++) {
+                SearchNode n=next.get(i);
+                String key=boardKey(n.board)+usedKey(n.used);
+                if(seen.add(key)) beam.add(n);
+            }
+            if(beam.isEmpty()) break;
         }
-        return best;
+        return best==null ? null : best.first;
+    }
+
+    private static final class SearchNode {
+        final int[] board; final boolean[] used; final Move first; final int cleared, depthScore;
+        SearchNode(int[] b,boolean[] u,Move f,int c,int s){board=b;used=u;first=f;cleared=c;depthScore=s;}
+    }
+
+    private static String boardKey(int[] b) {
+        StringBuilder s=new StringBuilder(b.length);
+        for(int v:b)s.append(v==0?'0':'1');
+        return s.toString();
+    }
+
+    private static String usedKey(boolean[] used) {
+        StringBuilder s=new StringBuilder(used.length);
+        for(boolean v:used)s.append(v?'1':'0');
+        return s.toString();
+    }
+
+    /** Небольшой бонус за сохранение компактных пустых областей и свободных клеток. */
+    private static int emptySpaceScore(int[] b) {
+        int empty=0, isolated=0;
+        for(int r=0;r<TetraCore.SIZE;r++) for(int c=0;c<TetraCore.SIZE;c++) {
+            if(b[r*TetraCore.SIZE+c]!=0) continue;
+            empty++;
+            boolean near=false;
+            for(int dr=-1;dr<=1;dr++) for(int dc=-1;dc<=1;dc++) {
+                int rr=r+dr,cc=c+dc;
+                if(rr>=0&&rr<TetraCore.SIZE&&cc>=0&&cc<TetraCore.SIZE&&b[rr*TetraCore.SIZE+cc]==0) near=true;
+            }
+            if(!near) isolated++;
+        }
+        return empty-isolated*3;
     }
 
     /** Поворот фигуры на 90° по часовой (клетки {строка, столбец}), результат нормализован. */
