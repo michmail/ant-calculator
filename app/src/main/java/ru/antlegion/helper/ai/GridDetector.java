@@ -38,7 +38,7 @@ public final class GridDetector {
     }
     private static final class Axis {int start,end;double score;Axis(int s,int e,double v){start=s;end=e;score=v;}}
     private static Axis bestAxis(double[] p,int count,int size){
-        int minGap=Math.max(8,size/(count*2)),maxGap=size/count;Axis best=null;
+        int minGap=Math.max(8,size/(count*3)),maxGap=size/count;Axis best=null;
         for(int gap=minGap;gap<=maxGap;gap+=Math.max(1,gap/28)){
             int span=gap*count;if(span>size*.92)continue;
             int lo=(int)(size*.025),hi=size-span-(int)(size*.025),stride=Math.max(2,gap/5);
