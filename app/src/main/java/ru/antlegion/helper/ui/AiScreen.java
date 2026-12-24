@@ -364,6 +364,7 @@ public final class AiScreen {
                 ui.rowEnd();
             }
             manualAdvBoss = ui.toggle("В центре босс", manualAdvBoss != 0) ? 1 : 0;
+            core.adv.boss = manualAdvBoss != 0;
             if (ui.button("Подобрать отряд", Ui.PRIMARY)) {
                 ru.antlegion.helper.core.AdvCore.Plan p = core.adv.plan();
                 StringBuilder out = new StringBuilder("Отряд:");
