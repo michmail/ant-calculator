@@ -194,6 +194,19 @@ public final class AiHelper {
         showManualResult(out.toString());
     }
 
+    /** Тетрамино: ручное поле 9×9 и до трёх выбранных фигур, решение локально. */
+    public void solveTetraManually(boolean[] occupied, int[][][] pieces, boolean rotate) {
+        int[] board = new int[81];
+        for (int i = 0; i < 81; i++) board[i] = occupied[i] ? 1 : 0;
+        TetraPlanner.Move move = TetraPlanner.best(board, pieces, rotate);
+        if (move == null) { showManualResult("Ни одна из выбранных фигур сейчас не помещается."); return; }
+        StringBuilder out = new StringBuilder("Лучший ход: фигура ").append(move.slot + 1)
+            .append(" — строка ").append(move.r + 1).append(", столбец ").append(move.c + 1).append(".");
+        if (move.rot > 0) out.append("\\nПонадобится поворот: ").append(move.rot).append(" раз(а).");
+        out.append("\\nХод рассчитан локально. Проверьте положение фигур перед переносом.");
+        showManualResult(out.toString());
+    }
+
     // ------------------------------------------------------------------ управление
 
     private void setStatus(String s) {
