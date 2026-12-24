@@ -1,6 +1,8 @@
 package ru.antlegion.helper.core;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -291,7 +293,7 @@ public final class HexCore {
                         next.add(candidate);
                         int usedCount=hexUsedCount(used);
                         if(best==null||usedCount>hexUsedCount(best.used)||
-                            (usedCount==hexUsedCount(best.used)&&score>best.score)) best=candidate;
+                            (usedCount==hexUsedCount(best.used)&&score>best.depthScore)) best=candidate;
                     }
                 }
             }
