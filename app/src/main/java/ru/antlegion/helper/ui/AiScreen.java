@@ -109,12 +109,12 @@ public final class AiScreen {
         if (ai.task.hasGoal) {
             ui.label("Что важнее", Ui.T_BODY, false, Theme.INK2);
             ai.goal = ui.segmented(AiTask.GOAL_NAMES, ai.goal);
-            ui.hint(ai.goal == AiTask.GOAL_AUTO ? "ИИ сам сравнит мощь и силу и подскажет выгоднее."
-                : ai.goal == AiTask.GOAL_POWER ? "ИИ будет подсказывать так, чтобы выросла мощь." : "ИИ будет подсказывать так, чтобы выросла сила.");
+            ui.hint(ai.goal == AiTask.GOAL_AUTO ? "Помощник локально сравнит мощь и силу и подскажет выгодный вариант."
+                : ai.goal == AiTask.GOAL_POWER ? "Подсказки будут ориентированы на рост мощи." : "Подсказки будут ориентированы на рост силы.");
         }
         if (ai.task == AiTask.TETRA) {
             ai.rotateAllowed = ui.toggle("Фигуры можно поворачивать нажатием", ai.rotateAllowed);
-            ui.hint("Включайте, только если в игре фигура поворачивается касанием. ИИ показывает до трёх ходов сразу, по номерам.");
+            ui.hint("Включайте, только если в игре фигура поворачивается касанием. Помощник показывает до трёх ходов по номерам.");
         }
         ui.cardEnd();
         ui.enabled = was;
@@ -407,7 +407,7 @@ public final class AiScreen {
         boolean mod = pf.modRunning();
         check(ui, "МОД", mod, mod ? "Включён: метки рисуются поверх игры" : "Выключен: включите на главном экране");
         boolean brain = ai.brain().ready();
-        check(ui, "Распознаватель", brain, brain ? "Работает локально, без интернета и платных сервисов" : ai.brain().notReadyReason());
+        check(ui, "Распознаватель", brain, brain ? "Локальный модуль подключён; распознавание игровых элементов ещё настраивается" : ai.brain().notReadyReason());
         ui.hint("Захваченные кадры обрабатываются непосредственно на устройстве.");
         ui.cardEnd();
     }
@@ -442,7 +442,7 @@ public final class AiScreen {
 
     private void tariffCard(Ui ui) {
         ui.cardBegin();
-        ui.heading("Тариф");
+        ui.heading("Без платных сервисов");
         ui.body("Локальное распознавание и расчёты не требуют подписки, токена или оплаты запросов. Интернет для анализа экрана не используется.");
         ui.cardEnd();
     }
