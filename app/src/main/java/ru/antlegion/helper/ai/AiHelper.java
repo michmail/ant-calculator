@@ -34,6 +34,8 @@ public final class AiHelper {
     private int runId;
     private int autoCount;
     private int step;
+    private long lastFrameFingerprint = Long.MIN_VALUE;
+    private long candidateFrameFingerprint = Long.MIN_VALUE;
     private String status = "";
     private String message = "";
     private List<AiHint> hints = Collections.emptyList();
@@ -230,6 +232,8 @@ public final class AiHelper {
         }
         autoCount = 0;
         step = 0;
+        lastFrameFingerprint = Long.MIN_VALUE;
+        candidateFrameFingerprint = Long.MIN_VALUE;
         begin(delayMs);
         return true;
     }
@@ -309,10 +313,6 @@ public final class AiHelper {
 
     private void grab(final int id) {
         if (state != BUSY) return;
-        if (!access.consume()) {
-            fail("Бесплатный лимит на сегодня исчерпан");
-            return;
-        }
         step++;
         frames.grab(new FrameSource.FrameCallback() {
             @Override
@@ -336,9 +336,34 @@ public final class AiHelper {
             fail("Не удалось получить кадр экрана");
             return;
         }
+        long fingerprint = frameFingerprint(frame);
+        if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint == lastFrameFingerprint) {
+            frames.release(frame);
+            state = SHOWING;
+            status = "Жду изменения экрана…";
+            changed();
+            scheduleAutoPoll(id);
+            return;
+        }
+        if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint) {
+            candidateFrameFingerprint = fingerprint;
+            frames.release(frame);
+            state = SHOWING;
+            status = "Проверяю изменение экрана…";
+            changed();
+            scheduleAutoPoll(id);
+            return;
+        }
+        lastFrameFingerprint = fingerprint;
+        candidateFrameFingerprint = Long.MIN_VALUE;
+        if (!access.consume()) {
+            frames.release(frame);
+            fail("Бесплатный лимит на сегодня исчерпан");
+            return;
+        }
         releaseFrame();
         heldFrame = frame;
-        status = "ИИ думает…";
+        status = "ИИ анализирует новый экран…";
         changed();
         String[] recent = lines.toArray(new String[0]);
         AiObservation obs = new AiObservation(task, goal, frame, w, h, scale, step, "", recent, rotateAllowed);
@@ -366,6 +391,43 @@ public final class AiHelper {
                 }, 0);
             }
         });
+    }
+
+    /** Отпечаток экрана по сетке пикселей Android Bitmap; не отправляет кадры в сеть. */
+    private long frameFingerprint(Object frame) {
+        try {
+            java.lang.reflect.Method wm = frame.getClass().getMethod("getWidth");
+            java.lang.reflect.Method hm = frame.getClass().getMethod("getHeight");
+            java.lang.reflect.Method pm = frame.getClass().getMethod("getPixel", int.class, int.class);
+            int w = ((Number) wm.invoke(frame)).intValue();
+            int h = ((Number) hm.invoke(frame)).intValue();
+            if (w < 1 || h < 1) return Long.MIN_VALUE;
+            long hash = 0xcbf29ce484222325L;
+            for (int gy = 0; gy < 10; gy++) {
+                for (int gx = 0; gx < 10; gx++) {
+                    int x = Math.min(w - 1, (gx * 2 + 1) * w / 20);
+                    int y = Math.min(h - 1, (gy * 2 + 1) * h / 20);
+                    int pixel = ((Number) pm.invoke(frame, x, y)).intValue();
+                    hash ^= (pixel >>> 3) & 0x1f1f1f1f;
+                    hash *= 0x100000001b3L;
+                }
+            }
+            return hash;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    private void scheduleAutoPoll(final int id) {
+        if (!autoRefresh) return;
+        if (timer != null) sched.cancel(timer);
+        timer = new Runnable() {
+            @Override public void run() {
+                timer = null;
+                if (id == runId && state == SHOWING && autoRefresh) begin(0);
+            }
+        };
+        sched.post(timer, Math.max(2, refreshSec) * 1000L);
     }
 
     private void onDecision(int id, AiDecision d, float scale) {
@@ -404,17 +466,7 @@ public final class AiHelper {
         boolean again = autoRefresh && (d.status == AiDecision.ACT || d.status == AiDecision.WAIT);
         if (again) {
             autoCount++;
-            final int my = runId;
-            Runnable r = new Runnable() {
-                @Override
-                public void run() {
-                    timer = null;
-                    if (my == runId && state == SHOWING && autoRefresh) begin(0);
-                }
-            };
-            if (timer != null) sched.cancel(timer);
-            timer = r;
-            sched.post(r, Math.max(2, refreshSec) * 1000L);
+            scheduleAutoPoll(runId);
         }
     }
 }
