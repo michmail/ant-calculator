@@ -5,13 +5,8 @@ import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
 
-import java.io.ByteArrayOutputStream;
-
 import ru.antlegion.helper.ai.FrameSource;
-import ru.antlegion.helper.ai.HttpNet;
-import ru.antlegion.helper.ai.RemoteBrain;
 import ru.antlegion.helper.ui.AppCore;
-import ru.antlegion.helper.ui.Config;
 
 /** Привязка ИИ-подсказок к Android: кадры берутся из захвата экрана, ответы приходят с вашего ИИ-сервера. */
 final class AiBindings {
@@ -20,22 +15,7 @@ final class AiBindings {
     static void install(final Context c, AppCore core) {
         final Handler main = new Handler(Looper.getMainLooper());
 
-        // ИИ-движок: ваш сервер (адрес в Config.AI_SERVER_URL). Кадр сжимается в JPEG прямо перед отправкой и нигде не хранится.
-        RemoteBrain remote = new RemoteBrain(Config.AI_SERVER_URL, core.ai.access(), new RemoteBrain.FrameEncoder() {
-            @Override
-            public byte[] jpeg(Object frame, int maxSide) {
-                Bitmap b = (Bitmap) frame;
-                int w = b.getWidth(), h = b.getHeight();
-                float k = Math.min(1f, maxSide / (float) Math.max(w, h));
-                Bitmap s = k < 0.999f ? Bitmap.createScaledBitmap(b, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true) : b;
-                ByteArrayOutputStream o = new ByteArrayOutputStream();
-                s.compress(Bitmap.CompressFormat.JPEG, 68, o);
-                if (s != b) s.recycle();
-                return o.toByteArray();
-            }
-        }, new HttpNet());
-        remote.requireToken = Config.AI_REQUIRE_TOKEN;
-        core.ai.setBrain(remote);
+        // Локальное распознавание: кадры остаются на устройстве, сетевых запросов нет.\n        core.ai.setBrain(new LocalVisionBrain());
 
         core.ai.setFrameSource(new FrameSource() {
             @Override
