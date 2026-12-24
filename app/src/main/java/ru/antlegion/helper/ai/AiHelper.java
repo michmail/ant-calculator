@@ -229,7 +229,23 @@ public final class AiHelper {
             return false;
         }
         autoCount = 0;
+        step = 0;
         begin(delayMs);
+        return true;
+    }
+
+    /**
+     * Следующий шаг пошагового сопровождения: игрок сам выполняет показанное действие,
+     * затем просит повторно проверить экран. Никаких касаний игра не получает от приложения.
+     */
+    public boolean requestNextStep() {
+        if (state != SHOWING) return false;
+        String p = problem();
+        if (p != null) {
+            setStatus("Следующий шаг недоступен: " + p);
+            return false;
+        }
+        begin(0);
         return true;
     }
 
