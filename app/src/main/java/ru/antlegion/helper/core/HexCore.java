@@ -253,31 +253,74 @@ public final class HexCore {
         public double score;
     }
 
-    /** Лучший ход среди групп лотка и свободных клеток (null — ходов нет). */
+    /**
+     * Лучший первый ход по поиску последовательности для всех групп текущего лотка.
+     * Рассматривает все размещения на каждом уровне и использует beam search шириной 48.
+     */
     public static Best bestMove(Board b, int[][] tray, int burn) {
-        Best best = null;
-        List<Integer> free = freeCells(b);
-        for (int gi = 0; gi < tray.length; gi++) {
-            int[] g = tray[gi];
-            if (g == null) continue;
-            for (int ci : free) {
-                Board nb = b.copy();
-                Result r = place(nb, ci, g, burn);
-                int moves = r.count(MOVE), burned = r.count(BURN_STEP);
-                double sc = evaluate(nb, r.points) + moves * 2;
-                if (freeCells(nb).isEmpty()) sc -= 500;
-                if (best == null || sc > best.score) {
-                    best = new Best();
-                    best.g = gi;
-                    best.cell = ci;
-                    best.score = sc;
-                    best.points = r.points;
-                    best.moves = moves;
-                    best.burned = burned;
+        if (b == null || tray == null) return null;
+        final int beamWidth=48;
+        ArrayList<HexSearchNode> beam=new ArrayList<HexSearchNode>();
+        beam.add(new HexSearchNode(b.copy(),new boolean[tray.length],null,0,0));
+        HexSearchNode best=null;
+        for(int depth=0;depth<tray.length;depth++) {
+            ArrayList<HexSearchNode> next=new ArrayList<HexSearchNode>();
+            for(HexSearchNode node:beam) {
+                List<Integer> free=freeCells(node.board);
+                for(int gi=0;gi<tray.length;gi++) {
+                    if(node.used[gi]||tray[gi]==null||tray[gi].length==0) continue;
+                    for(int ci:free) {
+                        Board nb=node.board.copy();
+                        Result result=place(nb,ci,tray[gi],burn);
+                        if(result==null) continue;
+                        boolean[] used=node.used.clone();
+                        used[gi]=true;
+                        int totalPoints=node.points+result.points;
+                        double score=totalPoints*1000.0+evaluate(nb,0)+result.count(MOVE)*2;
+                        if(freeCells(nb).isEmpty()) score-=500;
+                        Best first=node.first;
+                        if(first==null) {
+                            first=new Best();
+                            first.g=gi; first.cell=ci; first.points=result.points;
+                            first.moves=result.count(MOVE); first.burned=result.count(BURN_STEP);
+                        }
+                        Best firstCopy=new Best();
+                        firstCopy.g=first.g; firstCopy.cell=first.cell; firstCopy.points=first.points;
+                        firstCopy.moves=first.moves; firstCopy.burned=first.burned; firstCopy.score=score;
+                        HexSearchNode candidate=new HexSearchNode(nb,used,firstCopy,totalPoints,score);
+                        next.add(candidate);
+                        int usedCount=hexUsedCount(used);
+                        if(best==null||usedCount>hexUsedCount(best.used)||
+                            (usedCount==hexUsedCount(best.used)&&score>best.score)) best=candidate;
+                    }
                 }
             }
+            if(next.isEmpty()) break;
+            Collections.sort(next,new Comparator<HexSearchNode>() {
+                @Override public int compare(HexSearchNode a,HexSearchNode c) {
+                    if(a.depthScore==c.depthScore)return 0;
+                    return a.depthScore>c.depthScore?-1:1;
+                }
+            });
+            beam.clear();
+            java.util.HashSet<String> seen=new java.util.HashSet<String>();
+            for(HexSearchNode n:next) {
+                StringBuilder key=new StringBuilder(encodeBoard(n.board)).append('|');
+                for(boolean v:n.used)key.append(v?'1':'0');
+                if(seen.add(key.toString()))beam.add(n);
+                if(beam.size()>=beamWidth)break;
+            }
         }
-        return best;
+        return best==null?null:best.first;
+    }
+
+    private static final class HexSearchNode {
+        final Board board; final boolean[] used; final Best first; final int points; final double depthScore;
+        HexSearchNode(Board b,boolean[] u,Best f,int p,double s){board=b;used=u;first=f;points=p;depthScore=s;}
+    }
+
+    private static int hexUsedCount(boolean[] used) {
+        int n=0; for(boolean v:used)if(v)n++; return n;
     }
 
     public static final class LogLine {
