@@ -142,6 +142,9 @@ public final class AiScreen {
         boolean brain = ai.brain().ready();
         check(ui, "ИИ-сервер: " + ai.brain().name(), brain, brain ? "Готов к работе" : ai.brain().notReadyReason());
         check(ui, "Тариф: " + acc.planName(), acc.allowed(), acc.describe());
+        ui.space(6);
+        if (ui.buttonOn(core.net.busy() ? "Проверяю…" : "Проверить связь с ИИ-сервером", Ui.SECONDARY, !core.net.busy())) core.net.start();
+        for (String ln : core.net.lines()) ui.label(ln, Ui.T_SMALL, false, Theme.INK2);
         ui.cardEnd();
     }
 

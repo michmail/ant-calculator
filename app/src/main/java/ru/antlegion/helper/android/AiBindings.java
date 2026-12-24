@@ -29,7 +29,7 @@ final class AiBindings {
                 float k = Math.min(1f, maxSide / (float) Math.max(w, h));
                 Bitmap s = k < 0.999f ? Bitmap.createScaledBitmap(b, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true) : b;
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
-                s.compress(Bitmap.CompressFormat.JPEG, 72, o);
+                s.compress(Bitmap.CompressFormat.JPEG, 68, o);
                 if (s != b) s.recycle();
                 return o.toByteArray();
             }

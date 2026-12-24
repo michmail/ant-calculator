@@ -3,6 +3,8 @@ package ru.antlegion.helper.ai;
 import java.util.ArrayList;
 import java.util.List;
 
+import ru.antlegion.helper.core.AdvCore;
+import ru.antlegion.helper.core.SortCore;
 import ru.antlegion.helper.core.TetraCore;
 import ru.antlegion.helper.core.TrapCore;
 
@@ -29,6 +31,8 @@ public final class GamePlans {
                 if (r == null) r = resp;
                 if (obs.task == AiTask.TETRA) return tetra(r, obs, tetraBatch);
                 if (obs.task == AiTask.TRAP) return trap(r, obs);
+                if (obs.task == AiTask.SORT) return sort(r, obs, tetraBatch);
+                if (obs.task == AiTask.ADV) return adv(r);
                 return AiDecision.error("для этой задачи сервер должен вернуть действия, а не чтение");
             }
         } catch (RuntimeException e) {
@@ -166,5 +170,79 @@ public final class GamePlans {
         float x = (float) ((num(rect.get(0)) + (col + 0.5) / TrapCore.SIZE * num(rect.get(2))) * obs.frameW);
         float y = (float) ((num(rect.get(1)) + (row + 0.5) / TrapCore.SIZE * num(rect.get(3))) * obs.frameH);
         return AiDecision.act("Клетка " + (row + 1) + "," + (col + 1), AiAction.tap(x, y, "клетка " + (row + 1) + "," + (col + 1)));
+    }
+
+    // ------------------------------------------------------------------ Сортировка колб
+
+    /** Чтение: flasks [{x, y, c}] — центр колбы (доли кадра) и цвета снизу вверх буквами a–n, «?» — скрыто; cap — вместимость. */
+    static AiDecision sort(Object r, AiObservation obs, int batch) {
+        List<Object> fl = Json.list(Json.get(r, "flasks"));
+        if (fl == null || fl.size() < SortCore.MIN_FLASKS) return AiDecision.needUser("ИИ не нашёл колбы на экране — откройте игру «Сортировка»");
+        if (fl.size() > SortCore.MAX_FLASKS) return AiDecision.error("ИИ насчитал слишком много колб: " + fl.size());
+        int cap = (int) Json.num(r, "cap", 4);
+        if (cap < SortCore.MIN_CAP || cap > SortCore.MAX_CAP) return AiDecision.error("ИИ неверно определил вместимость колбы: " + cap);
+        String[] st = new String[fl.size()];
+        float[] fx = new float[st.length], fy = new float[st.length];
+        for (int i = 0; i < st.length; i++) {
+            Object f = fl.get(i);
+            String c = Json.str(f, "c", "");
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; k < c.length(); k++) {
+                char ch = Character.toLowerCase(c.charAt(k));
+                if (SortCore.index(ch) >= 0 || ch == SortCore.UNKNOWN) sb.append(ch);
+            }
+            if (sb.length() > cap) return AiDecision.error("ИИ неверно прочитал колбу " + (i + 1) + ": клеток больше вместимости");
+            st[i] = sb.toString();
+            fx[i] = (float) (num(Json.get(f, "x")) * obs.frameW);
+            fy[i] = (float) (num(Json.get(f, "y")) * obs.frameH);
+        }
+        SortCore.Analysis a = SortCore.analyze(st, cap);
+        if (!a.errors.isEmpty()) return AiDecision.needUser("ИИ неточно прочитал колбы: " + a.errors.get(0));
+        if (a.total == 0) return AiDecision.needUser("Колбы пустые — откройте уровень");
+        if (SortCore.isSolved(st) && a.unknown == 0) return AiDecision.done("Колбы уже отсортированы");
+        SortCore.Solution sol = SortCore.solve(st, cap, a.unknown > 0, 120000);
+        if (!sol.ok) return AiDecision.needUser("Решения не нашлось — проверьте, правильно ли ИИ прочитал цвета");
+        if (sol.moves.isEmpty()) return AiDecision.done(a.unknown > 0 ? "Откройте скрытый цвет и нажмите «Подсказать» ещё раз" : "Ходов не нужно");
+        List<AiAction> out = new ArrayList<AiAction>();
+        int n = Math.max(1, Math.min(batch, 3));
+        String[] cur = st;
+        int shown = 0;
+        for (int[] m : sol.moves) {
+            if (shown >= n) break;
+            if (!out.isEmpty()) out.add(AiAction.pause(300));
+            out.add(AiAction.swipe(fx[m[0]], fy[m[0]], fx[m[1]], fy[m[1]], 450, "колба " + (m[0] + 1) + " → колба " + (m[1] + 1)));
+            cur = SortCore.apply(cur, m);
+            shown++;
+        }
+        return AiDecision.act("Ходов до цели: " + sol.moves.size() + (a.unknown > 0 ? " (до раскрытия цвета)" : ""), out);
+    }
+
+    // ------------------------------------------------------------------ Приключения
+
+    /** Чтение: enemies — 9 слов (fighter/shooter/scout или пусто), boss — есть ли босс в центре. Только сообщение. */
+    static AiDecision adv(Object r) {
+        AdvLink.Source src = AdvLink.source;
+        if (src == null) return AiDecision.error("данные «Приключений» не подключены");
+        List<Object> en = Json.list(Json.get(r, "enemies"));
+        if (en == null || en.isEmpty()) return AiDecision.needUser("ИИ не нашёл строй врагов — откройте экран боя в «Приключениях»");
+        int[] form = new int[9];
+        int seen = 0;
+        for (int i = 0; i < 9; i++) {
+            form[i] = i < en.size() && en.get(i) instanceof String ? AdvCore.troopOf((String) en.get(i)) : -1;
+            if (form[i] >= 0) seen++;
+        }
+        if (seen == 0) return AiDecision.needUser("ИИ не различил типы врагов — попробуйте ещё раз");
+        Object bo = Json.get(r, "boss");
+        boolean boss = !(bo instanceof Boolean) || (Boolean) bo;
+        src.apply(form, boss);
+        java.util.Map<Integer, AdvCore.Own> owned = src.owned();
+        AdvCore.Plan p = AdvCore.plan(owned, form.clone(), boss);
+        if (p.squad.isEmpty()) return AiDecision.done("Строй врагов записан. Отметьте своих муравьёв в «Помощнике Приключений», чтобы получить отряд");
+        StringBuilder sb = new StringBuilder("Отряд: ");
+        for (int i = 0; i < p.squad.size(); i++) {
+            AdvCore.Pick c = p.squad.get(i);
+            sb.append(i > 0 ? ", " : "").append(c.ant.name).append(' ').append(c.stars).append('★');
+        }
+        return AiDecision.done(sb.toString());
     }
 }

@@ -53,7 +53,7 @@ public final class Shell implements Ui.Screen {
         void captureDeleteSnapshots();
     }
 
-    public static final int HOME = 0, CALC = 1, TETRA = 2, SETTINGS = 3, TRAP = 4, FLOWER = 5, AI = 6;
+    public static final int HOME = 0, CALC = 1, TETRA = 2, SETTINGS = 3, TRAP = 4, FLOWER = 5, AI = 6, SORT = 7, HEX = 8, AMBER = 9, LEGACY = 10, ADV = 11;
     public static final float HEADER_H = 50f;
 
     private final AppCore core;
@@ -63,6 +63,11 @@ public final class Shell implements Ui.Screen {
     private final TrapScreen trap;
     private final FlowerScreen flower;
     private final AiScreen ai;
+    private final SortScreen sort;
+    private final HexScreen hex;
+    private final AmberScreen amber;
+    private final LegacyScreen legacy;
+    private final AdvScreen adv;
     public int screen = HOME;
     private boolean backReq;
     private String lastSettings = "";
@@ -75,6 +80,11 @@ public final class Shell implements Ui.Screen {
         this.trap = new TrapScreen(core);
         this.flower = new FlowerScreen(core, pf);
         this.ai = new AiScreen(core, pf);
+        this.sort = new SortScreen(core, this);
+        this.hex = new HexScreen(core, pf);
+        this.amber = new AmberScreen(core);
+        this.legacy = new LegacyScreen(core);
+        this.adv = new AdvScreen(core, this);
         lastSettings = core.settings.encode();
     }
 
@@ -100,6 +110,11 @@ public final class Shell implements Ui.Screen {
             case TETRA: return tetra.modalOpen();
             case TRAP: return trap.modalOpen();
             case FLOWER: return flower.modalOpen();
+            case SORT: return sort.modalOpen();
+            case HEX: return hex.modalOpen();
+            case AMBER: return amber.modalOpen();
+            case LEGACY: return legacy.modalOpen();
+            case ADV: return adv.modalOpen();
             default: return false;
         }
     }
@@ -124,16 +139,16 @@ public final class Shell implements Ui.Screen {
             "Соберите линии из пяти клеток, избегайте ловушек и проверьте, насколько далеко заведёт вас стратегия.", "4"},
         {"Цветочная Доска", "Конструктор узоров", "Готово",
             "Находите сильные комбинации и расставляйте цветы на доске так, чтобы каждый ход работал на результат.", "5"},
-        {"Наследия Ant Legion", "Справочник наследий", "С сайта",
-            "Поиск и фильтры по наследиям, типам войск, редкости и эффектам.", "7"},
-        {"AI-помощник Приключений", "Подбор отряда", "С сайта",
-            "Подбор состава отряда с учётом звёзд, противников и синергий.", "8"},
-        {"Сортировка Колб", "Головоломка", "С сайта",
-            "Играй в головоломку с цветными колбами и проверяй последовательность ходов.", "9"},
-        {"Уничтожение блоков", "Головоломка", "С сайта",
-            "Играй в головоломку на шестиугольном поле.", "10"},
-        {"Кузница янтаря", "Симулятор наследий", "С сайта",
-            "Симулятор получения и улучшения наследий из Кузницы янтаря.", "11"},
+        {"Наследия Ant Legion", "Справочник наследий", "Готово",
+            "Подберите наследия под свою армию: быстрый поиск, фильтры и готовые ориентиры для стратегии.", "10"},
+        {"AI-помощник Приключений", "AI-помощник прохождения", "Тестирование",
+            "AI-помощник подскажет лучший ход в «Приключениях», поможет пройти сложные этапы и не терять темп.", "11"},
+        {"Сортировка Колб", "Головоломка", "Тестирование",
+            "Разливайте цвета по колбам, находите идеальную последовательность ходов и решайте головоломку без спешки.", "7"},
+        {"Уничтожение блоков", "Головоломка", "Тестирование",
+            "Планируйте расширение на поле из шестиугольных плит: точный расчёт ходов и больше контроля над каждым решением.", "8"},
+        {"Симулятор получения наследий", "Симулятор", "Тестирование",
+            "Узнайте, какие наследия можно получить в Пещере развития, и испытайте удачу в симуляторе.", "9"},
     };
 
     // ------------------------------------------------------------------ кадр
@@ -146,6 +161,11 @@ public final class Shell implements Ui.Screen {
             else if (screen == TETRA && tetra.modalOpen()) tetra.closeModal();
             else if (screen == TRAP && trap.modalOpen()) trap.closeModal();
             else if (screen == FLOWER && flower.modalOpen()) flower.closeModal(ui);
+            else if (screen == SORT && sort.modalOpen()) sort.closeModal();
+            else if (screen == HEX && hex.modalOpen()) hex.closeModal(ui);
+            else if (screen == AMBER && amber.modalOpen()) amber.closeModal(ui);
+            else if (screen == LEGACY && legacy.modalOpen()) legacy.closeModal();
+            else if (screen == ADV && adv.modalOpen()) adv.closeModal();
             else if (screen != HOME) screen = HOME;
         }
         boolean overlay = pf.isOverlay();
@@ -166,6 +186,11 @@ public final class Shell implements Ui.Screen {
             case TRAP: trap.frame(ui); break;
             case FLOWER: flower.frame(ui); break;
             case AI: ai.frame(ui); break;
+            case SORT: sort.frame(ui); break;
+            case HEX: hex.frame(ui); break;
+            case AMBER: amber.frame(ui); break;
+            case LEGACY: legacy.frame(ui); break;
+            case ADV: adv.frame(ui); break;
             case SETTINGS: settings(ui); break;
             default: home(ui); break;
         }
@@ -183,6 +208,11 @@ public final class Shell implements Ui.Screen {
             case TRAP: return "Муравьи в ловушке";
             case FLOWER: return "Цветочная доска";
             case AI: return "ИИ-подсказки";
+            case SORT: return "Сортировка колб";
+            case HEX: return "Уничтожение блоков";
+            case AMBER: return "Симулятор наследий";
+            case LEGACY: return "Наследия Ant Legion";
+            case ADV: return "Помощник Приключений";
             case SETTINGS: return "Настройки МОД";
             default: return Config.APP_NAME;
         }
@@ -270,17 +300,7 @@ public final class Shell implements Ui.Screen {
                 cy += Ui.lineH(Ui.T_SMALL + 0.5f);
             }
             ui.y += ch + 8;
-            if (click) {
-                if (target == 1) screen = CALC;
-                else if (target == 2) screen = TETRA;
-                else if (target == 4) screen = TRAP;
-                else if (target == 5) screen = FLOWER;
-                else if (target == 7) pf.openUrl("https://michmail.github.io/Proba/legacy/");
-                else if (target == 8) pf.openUrl("https://michmail.github.io/Proba/adventures/");
-                else if (target == 9) pf.openUrl("https://michmail.github.io/Proba/sortirovka/");
-                else if (target == 10) pf.openUrl("https://michmail.github.io/Proba/hex/");
-                else if (target == 11) pf.openUrl("https://michmail.github.io/Proba/amber-forge/");
-            }
+            if (click) screen = target;
         }
         ui.space(4);
         captureCard(ui);
@@ -304,7 +324,7 @@ public final class Shell implements Ui.Screen {
         ui.cardBegin(Theme.PANEL, on ? Theme.LEAF : Theme.AMBER_EDGE);
         ui.heading("ИИ-подсказки");
         ui.body("ИИ смотрит на экран игры и рисует поверх неё, что и куда нажать: Тетрамино, калькулятор войск, ловушка, "
-            + "цветочная доска. Нажимаете вы сами — приложение ничего не нажимает. Сначала бесплатно.");
+            + "цветочная доска, сортировка колб, приключения. Нажимаете вы сами — приложение ничего не нажимает. Сначала бесплатно.");
         String st = core.ai.status();
         if ((on || core.ai.busy()) && st.length() > 0) ui.label(st, Ui.T_SMALL, true, Theme.LEAF_INK);
         if (ui.button("Открыть ИИ-подсказки", Icons.STAR, Ui.PRIMARY, 48)) screen = AI;

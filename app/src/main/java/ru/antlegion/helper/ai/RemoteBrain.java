@@ -34,7 +34,7 @@ public final class RemoteBrain implements AiBrain {
     private final Net net;
     /** Сколько ходов Тетрамино делать за один запрос (быстрее и дешевле). */
     public int tetraBatch = 3;
-    public int maxSide = 1024;
+    public int maxSide = 960;
     /** false — токен не нужен (режим проверки); true — без токена движок не запускается. */
     public boolean requireToken = false;
     private volatile int gen;
@@ -69,10 +69,18 @@ public final class RemoteBrain implements AiBrain {
             @Override
             public void run() {
                 AiDecision d;
+                byte[] jpg = null;
                 try {
-                    d = ask(obs);
+                    jpg = enc.jpeg(obs.frame, maxSide);
+                } catch (Throwable e) {
+                    d = AiDecision.error("не удалось подготовить снимок экрана (" + NetCheck.brief(e) + ")");
+                    if (my == gen) cb.done(d);
+                    return;
+                }
+                try {
+                    d = ask(obs, jpg);
                 } catch (Exception e) {
-                    d = AiDecision.error("нет связи с ИИ-сервером");
+                    d = AiDecision.error(netMessage(e));
                 }
                 if (my == gen) cb.done(d);
             }
@@ -81,8 +89,16 @@ public final class RemoteBrain implements AiBrain {
         t.start();
     }
 
-    private AiDecision ask(AiObservation obs) throws Exception {
-        byte[] jpg = enc.jpeg(obs.frame, maxSide);
+    static String netMessage(Exception e) {
+        if (e instanceof java.net.SocketTimeoutException) return "сервер не ответил вовремя (нет связи или провайдер режет доступ; в разделе ИИ нажмите «Проверить связь»)";
+        if (e instanceof java.net.UnknownHostException) return "адрес ИИ-сервера не найден — проверьте интернет и адрес";
+        if (e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException) return "не удалось подключиться к ИИ-серверу";
+        if (e instanceof javax.net.ssl.SSLException) return "ошибка защищённого соединения с ИИ-сервером";
+        if (e instanceof IllegalArgumentException) return "неверный адрес ИИ-сервера (" + NetCheck.brief(e) + ")";
+        return "нет связи с ИИ-сервером (" + NetCheck.brief(e) + ")";
+    }
+
+    private AiDecision ask(AiObservation obs, byte[] jpg) throws Exception {
         String body = request(obs, jpg);
         Reply r = net.post(url, access.token(), access.deviceId(), body);
         return answer(r, obs);

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 
 import ru.antlegion.helper.ai.AiAccess;
 import ru.antlegion.helper.ai.AiHelper;
+import ru.antlegion.helper.ai.NetCheck;
 import ru.antlegion.helper.ai.Scheduler;
 
 /**
@@ -65,11 +66,17 @@ public final class AppCore {
 
     public final Store store;
     public final Clock clock;
+    public final NetCheck net;
     public final Settings settings = new Settings();
     public final CalcModel calc = new CalcModel();
     public final TetraModel tetra;
     public final TrapModel trap = new TrapModel();
     public final FlowerModel flower = new FlowerModel();
+    public final SortModel sort;
+    public final HexModel hex;
+    public final AmberModel amber;
+    public final LegacyModel legacy;
+    public final AdvModel adv;
     /** ИИ-подсказки: по картинке экрана показывают поверх игры, что и куда нажать (нажимает пользователь). */
     public final AiHelper ai;
 
@@ -100,6 +107,22 @@ public final class AppCore {
                 AppCore.this.store.put(key, value);
             }
         }, AiAccess.systemDay()));
+        net = new NetCheck(Config.AI_SERVER_URL, new Scheduler() {
+            @Override
+            public void post(Runnable r, long delayMs) {
+                AppCore.this.clock.post(r, delayMs);
+            }
+
+            @Override
+            public void cancel(Runnable r) {
+                AppCore.this.clock.cancel(r);
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                invalidate();
+            }
+        });
         ai.addListener(new Runnable() {
             @Override
             public void run() {
@@ -113,6 +136,16 @@ public final class AppCore {
         tetra.load(store);
         trap.load(store);
         flower.load(store);
+        sort = new SortModel(this);
+        hex = new HexModel(this);
+        amber = new AmberModel(this);
+        legacy = new LegacyModel(this);
+        adv = new AdvModel(this);
+        sort.load();
+        hex.load();
+        amber.load();
+        legacy.load();
+        adv.load();
         savedSettings = settings.encode();
         savedCalc = calc.encode();
     }
@@ -145,6 +178,10 @@ public final class AppCore {
         tetra.saveIfChanged(store);
         trap.saveIfChanged(store);
         flower.saveIfChanged(store);
+        hex.saveIfChanged(store);
+        amber.saveIfChanged(store);
+        legacy.saveIfChanged(store);
+        adv.saveIfChanged(store);
     }
 
     public void applyTheme() {

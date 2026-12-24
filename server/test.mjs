@@ -87,6 +87,16 @@ providerAnswer = '{"kind":"actions","actions":[]}';
 await worker.fetch(req(P, { ...good, task: "calc", goal: "power" }), env);
 check(lastProviderBody.messages[0].content.includes("мощь"), "goal in prompt");
 
+// новые задачи приложения: колбы и приключения
+providerAnswer = '{"kind":"reading","flasks":[{"x":0.2,"y":0.4,"c":"ab"}],"cap":4}';
+r = await worker.fetch(req(P, { ...good, task: "sort" }), env);
+check(r.status === 200 && (await r.json()).kind === "reading", "sort ok");
+check(lastProviderBody.messages[0].content.includes("Сортировка колб"), "sort prompt");
+providerAnswer = '{"kind":"reading","enemies":["fighter","","","","fighter","","","",""],"boss":true}';
+r = await worker.fetch(req(P, { ...good, task: "adv" }), env);
+check(r.status === 200 && (await r.json()).kind === "reading", "adv ok");
+check(lastProviderBody.messages[0].content.includes("Приключениях"), "adv prompt");
+
 // плохие тела
 check((await worker.fetch(req(P, { ...good, task: "hack" }), env)).status === 400, "bad task 400");
 check((await worker.fetch(req(P, { ...good, image: "x" }), env)).status === 400, "bad image 400");

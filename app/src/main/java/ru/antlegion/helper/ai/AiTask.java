@@ -22,7 +22,12 @@ public final class AiTask {
     public static final AiTask FLOWER = new AiTask("flower", "Цветочная доска",
         "ИИ читает цветки и подсказывает, как расставить их на доске ради лучших комбинаций.", false);
 
-    public static final AiTask[] ALL = {TETRA, CALC, TRAP, FLOWER};
+    public static final AiTask SORT = new AiTask("sort", "Сортировка колб",
+        "ИИ читает колбы с экрана, решатель находит ходы, а метки-стрелки показывают, из какой колбы в какую переливать.", false);
+    public static final AiTask ADV = new AiTask("adv", "Приключения",
+        "ИИ читает строй врагов с экрана, подбор собирает отряд из ваших муравьёв, а итог показывается сообщением поверх игры.", false);
+
+    public static final AiTask[] ALL = {TETRA, CALC, TRAP, FLOWER, SORT, ADV};
 
     public static AiTask byId(String id) {
         for (AiTask t : ALL) if (t.id.equals(id)) return t;

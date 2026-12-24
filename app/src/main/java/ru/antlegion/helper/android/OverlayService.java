@@ -650,14 +650,7 @@ public class OverlayService extends Service {
 
         @Override
         public void openUrl(String url) {
-            if (url != null && url.startsWith("https://michmail.github.io/Proba/")) {
-                Intent intent = new Intent(OverlayService.this, WebToolsActivity.class);
-                intent.putExtra(WebToolsActivity.EXTRA_URL, url);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-            } else {
-                Sys.openUrl(OverlayService.this, url);
-            }
+            Sys.openUrl(OverlayService.this, url);
         }
 
         @Override
