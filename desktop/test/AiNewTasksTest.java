@@ -29,6 +29,20 @@ public class AiNewTasksTest {
 
     public static void main(String[] a) {
         check(AiTask.byId("sort") == AiTask.SORT && AiTask.byId("adv") == AiTask.ADV, "task ids");
+
+        // Цветочная доска: распознанная раскладка и количества цветков.
+        String flowerBoard = "rrrr...............................";
+        AiDecision flower = GamePlans.fromServer(Json.parse("{\\"kind\\":\\"reading\\",\\"reading\\":{\\"unit\\":\\"shooter\\",\\"board\\":\\""
+            + flowerBoard + "\\"}}"), obs(AiTask.FLOWER), 3);
+        check(flower.status == AiDecision.DONE && flower.message.contains("Атака солдата-стрелка +20%")
+            && flower.message.contains("Расстановка 5×7"), "flower board reading: " + flower.message);
+        flower = GamePlans.fromServer(Json.parse("{\\"kind\\":\\"reading\\",\\"reading\\":{\\"unit\\":\\"shooter\\",\\"counts\\":{\\"red\\":4}}}"),
+            obs(AiTask.FLOWER), 3);
+        check(flower.status == AiDecision.DONE && flower.message.contains("Атака солдата-стрелка +20%"),
+            "flower counts reading: " + flower.message);
+        flower = GamePlans.fromServer(Json.parse("{\\"kind\\":\\"reading\\",\\"reading\\":{\\"unit\\":\\"shooter\\",\\"board\\":\\"bad\\"}}"),
+            obs(AiTask.FLOWER), 3);
+        check(flower.status == AiDecision.ERROR, "flower invalid board rejected");
         // колбы: известное поле
         String[] st = SortCore.randomPuzzle(5, 2, 4, 7);
         AiDecision d = GamePlans.fromServer(Json.parse(flasksJson(st, 4)), obs(AiTask.SORT), 3);
