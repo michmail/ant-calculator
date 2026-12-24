@@ -125,6 +125,36 @@ public final class AiHelper {
         return null;
     }
 
+    /** Показать результат локального решателя без захвата экрана и сетевого запроса. */
+    public void showManualResult(String result) {
+        cancelWork();
+        runId++;
+        state = SHOWING;
+        hints = Collections.emptyList();
+        message = "Решено локально на устройстве";
+        ArrayList<String> out = new ArrayList<String>();
+        if (result != null) {
+            String[] parts = result.split("\\n");
+            for (String part : parts) if (part.length() > 0) out.add(part);
+        }
+        lines = Collections.unmodifiableList(out);
+        status = "Готово: локальный решатель";
+        changed();
+    }
+
+    /** Цветочная доска: расчёт выполняется локально, без OCR и интернета. */
+    public void solveFlowerManually(String unit, List<Object> board) {
+        java.util.Map<String, Object> reading = new java.util.HashMap<String, Object>();
+        reading.put("unit", unit);
+        reading.put("board", board);
+        AiDecision decision = GamePlans.flower(reading);
+        if (decision.status == AiDecision.ERROR || decision.status == AiDecision.NEED_USER) {
+            showManualResult(decision.message);
+        } else {
+            showManualResult(decision.message);
+        }
+    }
+
     // ------------------------------------------------------------------ управление
 
     private void setStatus(String s) {
