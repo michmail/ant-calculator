@@ -5,6 +5,7 @@ import java.util.List;
 
 import ru.antlegion.helper.core.AdvCore;
 import ru.antlegion.helper.core.HexCore;
+import ru.antlegion.helper.core.FlowerCore;
 import ru.antlegion.helper.core.SortCore;
 import ru.antlegion.helper.core.TetraCore;
 import ru.antlegion.helper.core.TrapCore;
@@ -32,6 +33,7 @@ public final class GamePlans {
                 if (r == null) r = resp;
                 if (obs.task == AiTask.TETRA) return tetra(r, obs, tetraBatch);
                 if (obs.task == AiTask.TRAP) return trap(r, obs);
+                if (obs.task == AiTask.FLOWER) return flower(r);
                 if (obs.task == AiTask.SORT) return sort(r, obs, tetraBatch);
                 if (obs.task == AiTask.ADV) return adv(r);
                 if (obs.task == AiTask.HEX) return hex(r, obs, tetraBatch);
@@ -43,6 +45,72 @@ public final class GamePlans {
             return AiDecision.error("не удалось разобрать ответ ИИ: " + e.getMessage());
         }
         return AiDecision.error("неизвестный ответ сервера: " + kind);
+    }
+
+    // ------------------------------------------------------------------ Цветочная доска
+
+    /** Чтение: board — 35 цветов построчно либо counts + unit. Расстановку и комбинации считает FlowerCore. */
+    static AiDecision flower(Object r) {
+        FlowerCore f = new FlowerCore();
+        String unit = Json.str(r, "unit", "scout");
+        if (!"scout".equals(unit) && !"fighter".equals(unit) && !"shooter".equals(unit)) {
+            return AiDecision.needUser("ИИ не распознал тип войск на цветочной доске");
+        }
+        f.soldiers.clear();
+        f.soldiers.add(unit);
+
+        Object rawBoard = Json.get(r, "board");
+        if (rawBoard instanceof String) {
+            String s = (String) rawBoard;
+            if (s.length() != FlowerCore.TOTAL) return AiDecision.error("ИИ неверно прочитал доску: нужно 35 клеток");
+            for (int i = 0; i < s.length(); i++) f.board[i] = flowerColor(String.valueOf(s.charAt(i)));
+        } else if (rawBoard instanceof List) {
+            List<Object> cells = Json.list(rawBoard);
+            if (cells.size() != FlowerCore.TOTAL) return AiDecision.error("ИИ неверно прочитал доску: нужно 35 клеток");
+            for (int i = 0; i < cells.size(); i++) f.board[i] = flowerColor(cells.get(i));
+        } else {
+            java.util.Map<String, Object> counts = Json.map(Json.get(r, "counts"));
+            if (counts == null || counts.isEmpty()) return AiDecision.needUser("ИИ не распознал цветы на доске");
+            String[] keys = {"white", "blue", "purple", "yellow", "red"};
+            for (int i = 0; i < keys.length; i++) {
+                Object value = counts.get(keys[i]);
+                if (value instanceof Number) f.counts[i] = Math.max(0, Math.min(FlowerCore.TOTAL, ((Number) value).intValue()));
+            }
+            if (!f.buildFromCounts()) return AiDecision.needUser("Не удалось собрать расстановку: проверьте количество цветков");
+        }
+
+        f.recalc();
+        StringBuilder out = new StringBuilder();
+        if (f.used.isEmpty()) out.append("Подходящих комбинаций не найдено.");
+        else {
+            out.append("Найденные комбинации:");
+            for (Integer id : f.used) {
+                FlowerCore.Combo combo = FlowerCore.comboById(id);
+                if (combo != null) out.append("\\n• ").append(combo.description);
+            }
+        }
+        out.append("\\nРасстановка 5×7 (сверху вниз):");
+        for (int row = 0; row < FlowerCore.ROWS; row++) {
+            out.append("\\n");
+            for (int col = 0; col < FlowerCore.COLS; col++) {
+                if (col > 0) out.append(' ');
+                int color = f.board[row * FlowerCore.COLS + col];
+                out.append(color < 0 ? "·" : FlowerCore.COLOR_LETTERS[color]);
+            }
+        }
+        return AiDecision.done(out.toString());
+    }
+
+    private static int flowerColor(Object value) {
+        if (value == null) return -1;
+        String s = String.valueOf(value).trim().toLowerCase();
+        if (s.length() == 0 || ".".equals(s)) return -1;
+        if ("white".equals(s) || "w".equals(s) || "б".equals(s)) return 0;
+        if ("blue".equals(s) || "b".equals(s) || "с".equals(s)) return 1;
+        if ("purple".equals(s) || "p".equals(s) || "ф".equals(s)) return 2;
+        if ("yellow".equals(s) || "y".equals(s) || "ж".equals(s)) return 3;
+        if ("red".equals(s) || "r".equals(s) || "к".equals(s)) return 4;
+        throw new IllegalArgumentException("неизвестный цветок: " + s);
     }
 
     // ------------------------------------------------------------------ свободные действия от ИИ (любая игра)
