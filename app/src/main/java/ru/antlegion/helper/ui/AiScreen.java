@@ -1,0 +1,197 @@
+package ru.antlegion.helper.ui;
+
+import ru.antlegion.helper.ai.AiAccess;
+import ru.antlegion.helper.ai.AiHelper;
+import ru.antlegion.helper.ai.AiTask;
+
+/**
+ * Экран «ИИ-подсказки»: пользователь выбирает игру, ИИ по картинке экрана показывает поверх игры, что и куда нажать.
+ * Приложение само ничего не нажимает — нажимает пользователь.
+ */
+public final class AiScreen {
+    private final AppCore core;
+    private final Shell.Platform pf;
+
+    AiScreen(AppCore core, Shell.Platform pf) {
+        this.core = core;
+        this.pf = pf;
+    }
+
+    private void check(Ui ui, String title, boolean ok, String detail) {
+        float lh = Ui.lineH(Ui.T_BODY);
+        ui.fillCircle(ui.x + 8, ui.y + lh / 2f + 1, 6f, ok ? Theme.LEAF : Theme.CLAY);
+        float ox = ui.x, ow = ui.w;
+        ui.x += 22;
+        ui.w -= 22;
+        ui.label(title, Ui.T_BODY, true, Theme.INK);
+        if (detail != null && detail.length() > 0) ui.label(detail, Ui.T_SMALL, false, ok ? Theme.LEAF_INK : Theme.WARN_TX);
+        ui.x = ox;
+        ui.w = ow;
+        ui.space(2);
+    }
+
+    void frame(Ui ui) {
+        AiHelper ai = core.ai;
+        float h = ui.availH() - ui.y;
+        ui.scrollBegin("ai", h);
+        if (ai.state() != AiHelper.IDLE) {
+            controlCard(ui);
+            taskCard(ui, false);
+        } else {
+            taskCard(ui, true);
+            controlCard(ui);
+        }
+        autoCard(ui);
+        condCard(ui);
+        if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
+        tariffCard(ui);
+        noteCard(ui);
+        ui.space(20);
+        ui.scrollEnd();
+    }
+
+    /** Причина, мешающая подсказке: ИИ/захват/тариф или выключенный МОД (подсказки рисуются поверх игры службой МОД). */
+    private String problem() {
+        String p = core.ai.problem();
+        if (p == null && !pf.modRunning()) p = "Включите МОД на главном экране — подсказки рисуются поверх игры";
+        return p;
+    }
+
+    private void controlCard(Ui ui) {
+        AiHelper ai = core.ai;
+        boolean busy = ai.busy(), showing = ai.showing();
+        ui.cardBegin(Theme.PANEL, showing ? Theme.LEAF : Theme.AMBER_EDGE);
+        ui.heading("ИИ-подсказки");
+        String st = ai.status();
+        if (st != null && st.length() > 0) ui.label(st, Ui.T_BODY, true, showing ? Theme.LEAF_INK : Theme.INK2);
+        if (showing) {
+            if (ai.message().length() > 0) ui.body(ai.message());
+            for (String ln : ai.lines()) ui.label(ln, Ui.T_SMALL, false, Theme.INK2);
+        }
+        String problem = problem();
+        if (!busy && problem != null) ui.label("Пока нельзя: " + problem, Ui.T_SMALL, false, Theme.WARN_TX);
+        ui.row(1.4f, 1f);
+        ui.cell(0);
+        String label = pf.isOverlay() ? "Подсказать" : "Подсказать через 5 с";
+        if (ui.buttonOn(label, Ui.PRIMARY, !busy && problem == null)) {
+            if (pf.isOverlay()) {
+                if (ai.request()) pf.collapse();
+            } else if (ai.requestIn(5000)) {
+                pf.toast("Откройте игру — подсказка появится через 5 секунд");
+            }
+        }
+        ui.cell(1);
+        if (ui.buttonOn("Скрыть", Ui.SECONDARY, busy || showing)) ai.clear();
+        ui.rowEnd();
+        ui.hint("Приложение само ничего не нажимает: метки показывают, куда нажать вам. Подсказать можно и кнопкой в уведомлении.");
+        ui.cardEnd();
+    }
+
+    private void taskCard(Ui ui, boolean editable) {
+        AiHelper ai = core.ai;
+        boolean was = ui.enabled;
+        if (!editable) ui.enabled = false;
+        ui.cardBegin();
+        ui.heading("В какой игре подсказывать");
+        AiTask[] all = AiTask.ALL;
+        float bw = (ui.w - ui.gap) / 2f, bh = 48f;
+        for (int i = 0; i < all.length; i++) {
+            float bx = ui.x + (i % 2) * (bw + ui.gap), by = ui.y + (i / 2) * (bh + ui.gap);
+            if (ui.btn(bx, by, bw, bh, all[i].title, 0, Ui.CHIP, true, ai.task == all[i], Ui.T_BODY)) ai.task = all[i];
+        }
+        ui.y += ((all.length + 1) / 2) * (bh + ui.gap);
+        ui.body(ai.task.hint);
+        if (ai.task.hasGoal) {
+            ui.label("Что важнее", Ui.T_BODY, false, Theme.INK2);
+            ai.goal = ui.segmented(AiTask.GOAL_NAMES, ai.goal);
+            ui.hint(ai.goal == AiTask.GOAL_AUTO ? "ИИ сам сравнит мощь и силу и подскажет выгоднее."
+                : ai.goal == AiTask.GOAL_POWER ? "ИИ будет подсказывать так, чтобы выросла мощь." : "ИИ будет подсказывать так, чтобы выросла сила.");
+        }
+        if (ai.task == AiTask.TETRA) {
+            ai.rotateAllowed = ui.toggle("Фигуры можно поворачивать нажатием", ai.rotateAllowed);
+            ui.hint("Включайте, только если в игре фигура поворачивается касанием. ИИ показывает до трёх ходов сразу, по номерам.");
+        }
+        ui.cardEnd();
+        ui.enabled = was;
+    }
+
+    private void autoCard(Ui ui) {
+        AiHelper ai = core.ai;
+        ui.cardBegin();
+        ui.heading("Обновление");
+        ai.autoRefresh = ui.toggle("Обновлять подсказки сами", ai.autoRefresh);
+        ui.hint(ai.autoRefresh ? "ИИ сам смотрит на экран и обновляет метки (не больше " + AiHelper.AUTO_MAX + " раз подряд). Нажимаете вы."
+            : "Метки появляются по кнопке «Подсказать».");
+        if (ai.autoRefresh) {
+            ui.label("Каждые " + ai.refreshSec + " с", Ui.T_BODY, false, Theme.INK2);
+            ai.refreshSec = Math.round(ui.slider("airefresh", ai.refreshSec, 3, 15, 1));
+        }
+        ui.cardEnd();
+    }
+
+    private void condCard(Ui ui) {
+        AiHelper ai = core.ai;
+        AiAccess acc = ai.access();
+        ui.cardBegin();
+        ui.heading("Что нужно");
+        boolean cap = pf.captureRunning();
+        check(ui, "Захват экрана", cap, cap ? "Включён: ИИ видит экран игры" : "Выключен: ИИ не видит игру");
+        if (!cap && ui.button("Включить захват", Icons.PLAY, Ui.SECONDARY, 44)) pf.captureStart();
+        boolean mod = pf.modRunning();
+        check(ui, "МОД", mod, mod ? "Включён: метки рисуются поверх игры" : "Выключен: включите на главном экране");
+        boolean brain = ai.brain().ready();
+        check(ui, "ИИ-сервер: " + ai.brain().name(), brain, brain ? "Готов к работе" : ai.brain().notReadyReason());
+        check(ui, "Тариф: " + acc.planName(), acc.allowed(), acc.describe());
+        ui.space(6);
+        if (ui.buttonOn(core.net.busy() ? "Проверяю…" : "Проверить связь с ИИ-сервером", Ui.SECONDARY, !core.net.busy())) core.net.start();
+        for (String ln : core.net.lines()) ui.label(ln, Ui.T_SMALL, false, Theme.INK2);
+        ui.cardEnd();
+    }
+
+    private void accessCard(Ui ui) {
+        AiAccess acc = core.ai.access();
+        ui.cardBegin();
+        ui.heading("Доступ к ИИ");
+        ui.label("Токен: " + acc.tokenMasked(), Ui.T_BODY, true, acc.token().length() > 0 ? Theme.LEAF_INK : Theme.WARN_TX);
+        ui.hint("Токен выдаётся после оплаты подписки (или пробный). Скопируйте его и нажмите «Вставить».");
+        ui.row(1.3f, 1f);
+        ui.cell(0);
+        if (ui.button("Вставить токен из буфера", Ui.SECONDARY)) {
+            String t = pf.pasteText();
+            if (t != null && t.trim().startsWith("ANT1.")) {
+                acc.setToken(t);
+                core.ai.clear();
+                pf.toast("Токен сохранён");
+                core.invalidate();
+            } else if (t != null) {
+                pf.toast("В буфере не токен");
+            }
+        }
+        ui.cell(1);
+        if (ui.buttonOn("Удалить", Ui.GHOST, acc.token().length() > 0)) {
+            acc.setToken("");
+            core.invalidate();
+        }
+        ui.rowEnd();
+        ui.cardEnd();
+    }
+
+    private void tariffCard(Ui ui) {
+        ui.cardBegin();
+        ui.heading("Тариф");
+        ui.body("Сейчас ИИ-подсказки бесплатные: " + AiAccess.FREE_STEPS_PER_DAY + " запросов в сутки. Платный тариф без ограничений появится позже.");
+        if (ui.button("Платный тариф", Ui.SECONDARY)) pf.toast("Платный тариф появится позже");
+        ui.cardEnd();
+    }
+
+    private void noteCard(Ui ui) {
+        ui.cardBegin();
+        ui.heading("Как это работает");
+        ui.doc(new String[] {
+            "- Вы открываете игру и нажимаете «Подсказать» (в панели или в уведомлении). ИИ смотрит на экран и рисует метки с номерами: куда нажать и куда перетащить.",
+            "- Приложение ничего не нажимает за вас и не управляет игрой. Метки не мешают нажимать: касания проходят сквозь них.",
+            "- Кадр игры отправляется на ваш ИИ-сервер для разбора и на телефоне не сохраняется.",
+        });
+        ui.cardEnd();
+    }
+}
