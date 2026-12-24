@@ -41,7 +41,9 @@ public final class AiScreen {
             taskCard(ui, true);
             controlCard(ui);
         }
-        if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);\n        if (ai.task == AiTask.TRAP) manualTrapCard(ui);\n        autoCard(ui);
+        if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);
+        if (ai.task == AiTask.TRAP) manualTrapCard(ui);
+        autoCard(ui);
         condCard(ui);
         if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
         tariffCard(ui);
