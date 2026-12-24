@@ -49,12 +49,19 @@ final class LocalVisionBrain implements AiBrain {
                             int present=0;
                             for(int count:counts)if(count>0)present++;
                             if(present<2) result=AiDecision.waitAndLook("Сетка "+rows+"×"+cols+" найдена, но клетки пока недостаточно различимы. Жду изменения экрана.");
-                            else if(obs.task==AiTask.TETRA)
-                                result=AiDecision.waitAndLook("Поле Тетрамино 9×9 найдено локально. Пока распознаю занятые клетки и три фигуры; случайный ход не показываю.");
-                            else if(obs.task==AiTask.TRAP)
-                                result=AiDecision.waitAndLook("Поле 5×5 найдено локально. Пока уточняю режим и состояние открытых клеток.");
-                            else
-                                result=AiDecision.waitAndLook("Цветочная доска 5×7 найдена локально, цвета разделены на "+present+" группы. Уточняю тип войск и соответствие цветов.");
+                            else if(obs.task==AiTask.TETRA) {
+                                int background=0;
+                                for(int count:counts)background=Math.max(background,count);
+                                int occupied=81-background;
+                                result=AiDecision.waitAndLook("Поле Тетрамино 9×9 найдено. Локально выделено примерно "+occupied+" занятых клеток; продолжаю распознавать фигуры в лотке.");
+                            } else if(obs.task==AiTask.TRAP) {
+                                int background=0;
+                                for(int count:counts)background=Math.max(background,count);
+                                int opened=25-background;
+                                result=AiDecision.waitAndLook("Поле 5×5 найдено. По цветам выделено примерно "+opened+" отличающихся клеток; уточняю, какие из них открыты и какой режим выбран.");
+                            } else {
+                                result=AiDecision.waitAndLook("Цветочная доска 5×7 найдена. Локально выделено "+present+" цветовых групп; уточняю тип войск и порядок цветов.");
+                            }
                         }
                     }
                 } catch(Throwable e) {
