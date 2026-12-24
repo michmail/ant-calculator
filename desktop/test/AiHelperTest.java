@@ -209,7 +209,7 @@ public class AiHelperTest {
             s.run(300);
             check(f.grabs == 1 && h.showing(), "grab after delay");
         }
-        // 8. автообновление: каждые refreshSec; «Скрыть» останавливает; лимит подряд
+        // 8. автообновление: каждые refreshSec; «Скрыть» останавливает; дневной лимит запросов
         {
             Sched s = new Sched();
             Brain b = new Brain(s, three());
@@ -224,7 +224,7 @@ public class AiHelperTest {
             h.clear();
             s.run(60000);
             check(b.calls == 2 && h.state() == AiHelper.IDLE, "clear stops auto");
-            // лимит подряд
+            // автообновление прекращается, когда исчерпан дневной лимит; неизменный Bitmap не расходует запросы
             Sched s2 = new Sched();
             Brain b2 = new Brain(s2, three());
             AiHelper h2 = helper(s2, new Store(), new Frames(), b2);
@@ -232,7 +232,7 @@ public class AiHelperTest {
             h2.refreshSec = 3;
             h2.request();
             s2.run(10 * 60 * 1000);
-            check(b2.calls == AiHelper.AUTO_MAX && h2.status().contains("Автообновление остановлено"), "auto limit calls=" + b2.calls + " " + h2.status());
+            check(b2.calls == AiAccess.FREE_STEPS_PER_DAY && h2.status().contains("лимит"), "auto daily limit calls=" + b2.calls + " " + h2.status());
             // «готово» останавливает автообновление
             Sched s3 = new Sched();
             Brain b3 = new Brain(s3, AiDecision.done("всё"));
