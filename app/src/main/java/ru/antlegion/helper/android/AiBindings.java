@@ -15,7 +15,8 @@ final class AiBindings {
     static void install(final Context c, AppCore core) {
         final Handler main = new Handler(Looper.getMainLooper());
 
-        // Локальное распознавание: кадры остаются на устройстве, сетевых запросов нет.\n        core.ai.setBrain(new LocalVisionBrain());
+        // Локальное распознавание: кадры остаются на устройстве, сетевых запросов нет.
+        core.ai.setBrain(new LocalVisionBrain());
 
         core.ai.setFrameSource(new FrameSource() {
             @Override
