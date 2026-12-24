@@ -48,7 +48,6 @@ public final class AiScreen {
         if (ai.task == AiTask.CALC || ai.task == AiTask.ADV || ai.task == AiTask.HEX || ai.task == AiTask.AMBER || ai.task == AiTask.LEGACY) manualOtherCard(ui);
         autoCard(ui);
         condCard(ui);
-        if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
         tariffCard(ui);
         noteCard(ui);
         ui.space(20);
@@ -66,7 +65,7 @@ public final class AiScreen {
         AiHelper ai = core.ai;
         boolean busy = ai.busy(), showing = ai.showing();
         ui.cardBegin(Theme.PANEL, showing ? Theme.LEAF : Theme.AMBER_EDGE);
-        ui.heading("ИИ-подсказки");
+        ui.heading("Игровые подсказки");
         String st = ai.status();
         if (st != null && st.length() > 0) ui.label(st, Ui.T_BODY, true, showing ? Theme.LEAF_INK : Theme.INK2);
         if (showing) {
@@ -400,20 +399,16 @@ public final class AiScreen {
 
     private void condCard(Ui ui) {
         AiHelper ai = core.ai;
-        AiAccess acc = ai.access();
         ui.cardBegin();
         ui.heading("Что нужно");
         boolean cap = pf.captureRunning();
-        check(ui, "Захват экрана", cap, cap ? "Включён: ИИ видит экран игры" : "Выключен: ИИ не видит игру");
+        check(ui, "Захват экрана", cap, cap ? "Включён: кадр анализируется на телефоне" : "Выключен: включите захват для чтения игры");
         if (!cap && ui.button("Включить захват", Icons.PLAY, Ui.SECONDARY, 44)) pf.captureStart();
         boolean mod = pf.modRunning();
         check(ui, "МОД", mod, mod ? "Включён: метки рисуются поверх игры" : "Выключен: включите на главном экране");
         boolean brain = ai.brain().ready();
-        check(ui, "ИИ-сервер: " + ai.brain().name(), brain, brain ? "Адрес задан; распознавание проверяется отдельно" : ai.brain().notReadyReason());
-        check(ui, "Тариф: " + acc.planName(), acc.allowed(), acc.describe());
-        ui.space(6);
-        if (ui.buttonOn(core.net.busy() ? "Проверяю…" : "Проверить связь с ИИ-сервером", Ui.SECONDARY, !core.net.busy())) core.net.start();
-        for (String ln : core.net.lines()) ui.label(ln, Ui.T_SMALL, false, Theme.INK2);
+        check(ui, "Распознаватель", brain, brain ? "Работает локально, без интернета и платных сервисов" : ai.brain().notReadyReason());
+        ui.hint("Захваченные кадры обрабатываются непосредственно на устройстве.");
         ui.cardEnd();
     }
 
@@ -448,8 +443,7 @@ public final class AiScreen {
     private void tariffCard(Ui ui) {
         ui.cardBegin();
         ui.heading("Тариф");
-        ui.body("Сейчас ИИ-подсказки бесплатные: " + AiAccess.FREE_STEPS_PER_DAY + " запросов в сутки. Платный тариф без ограничений появится позже.");
-        if (ui.button("Платный тариф", Ui.SECONDARY)) pf.toast("Платный тариф появится позже");
+        ui.body("Локальное распознавание и расчёты не требуют подписки, токена или оплаты запросов. Интернет для анализа экрана не используется.");
         ui.cardEnd();
     }
 
@@ -457,9 +451,9 @@ public final class AiScreen {
         ui.cardBegin();
         ui.heading("Как это работает");
         ui.doc(new String[] {
-            "- Вы открываете игру и нажимаете «Подсказать» (в панели или в уведомлении). ИИ смотрит на экран и рисует метки с номерами: куда нажать и куда перетащить.",
+            "- Вы открываете игру и нажимаете «Подсказать». Локальный анализатор читает экран и, когда состояние распознано уверенно, рисует метки: куда нажать и куда перетащить.",
             "- Приложение ничего не нажимает за вас и не управляет игрой. Метки не мешают нажимать: касания проходят сквозь них.",
-            "- Кадр игры отправляется на ваш ИИ-сервер для разбора и на телефоне не сохраняется.",
+            "- Кадр игры обрабатывается на телефоне. Он не отправляется на сервер и не передаётся внешним ИИ-сервисам.",
         });
         ui.cardEnd();
     }
