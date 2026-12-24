@@ -140,7 +140,7 @@ public final class AiScreen {
         boolean mod = pf.modRunning();
         check(ui, "МОД", mod, mod ? "Включён: метки рисуются поверх игры" : "Выключен: включите на главном экране");
         boolean brain = ai.brain().ready();
-        check(ui, "ИИ-сервер: " + ai.brain().name(), brain, brain ? "Готов к работе" : ai.brain().notReadyReason());
+        check(ui, "ИИ-сервер: " + ai.brain().name(), brain, brain ? "Адрес задан; распознавание проверяется отдельно" : ai.brain().notReadyReason());
         check(ui, "Тариф: " + acc.planName(), acc.allowed(), acc.describe());
         ui.space(6);
         if (ui.buttonOn(core.net.busy() ? "Проверяю…" : "Проверить связь с ИИ-сервером", Ui.SECONDARY, !core.net.busy())) core.net.start();
