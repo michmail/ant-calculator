@@ -14,7 +14,7 @@ public final class Config {
      * Адрес вашего ИИ-сервера (Cloudflare Worker), например "https://ant-ai.ваш-аккаунт.workers.dev/".
      * Пока пусто — ИИ-режим сообщает «ИИ-сервер ещё не подключён». Ключи моделей в приложение не вписываются никогда.
      */
-    public static final String AI_SERVER_URL = "https://ant-ai.michmail1976-e90.workers.dev";
+    public static final String AI_SERVER_URL = "https://functions.yandexcloud.net/d4evrrrdca2ieh648r9a";
 
     /**
      * true — для ИИ нужен токен подписки (блок «Доступ к ИИ»). Пока идёт проверка — false: токен не нужен.
