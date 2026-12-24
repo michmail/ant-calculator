@@ -26,8 +26,8 @@ public final class AiHelper {
     public int goal = AiTask.GOAL_AUTO;
     public boolean rotateAllowed = false;
     /** Обновлять подсказки сами каждые refreshSec секунд (нажимает по-прежнему пользователь). */
-    public boolean autoRefresh = false;
-    public int refreshSec = 6;
+    public boolean autoRefresh = true;
+    public int refreshSec = 2;
 
     // состояние
     private int state = IDLE;
@@ -403,11 +403,7 @@ public final class AiHelper {
         changed();
         boolean again = autoRefresh && (d.status == AiDecision.ACT || d.status == AiDecision.WAIT);
         if (again) {
-            if (++autoCount >= AUTO_MAX) {
-                status = "Автообновление остановлено (лимит " + AUTO_MAX + " подряд). Нажмите «Подсказать».";
-                changed();
-                return;
-            }
+            autoCount++;
             final int my = runId;
             Runnable r = new Runnable() {
                 @Override
