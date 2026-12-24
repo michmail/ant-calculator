@@ -45,6 +45,7 @@ public final class AiScreen {
         if (ai.task == AiTask.TRAP) manualTrapCard(ui);
         if (ai.task == AiTask.SORT) manualSortCard(ui);
         if (ai.task == AiTask.TETRA) manualTetraCard(ui);
+        if (ai.task == AiTask.CALC || ai.task == AiTask.ADV || ai.task == AiTask.HEX || ai.task == AiTask.AMBER || ai.task == AiTask.LEGACY) manualOtherCard(ui);
         autoCard(ui);
         condCard(ui);
         if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
@@ -274,6 +275,112 @@ public final class AiScreen {
             core.ai.solveSortManually(flasks, 4);
         }
         ui.rowEnd();
+        ui.cardEnd();
+    }
+
+    // Остальные режимы: локальные данные приложения и расчёты без OCR.
+    private int manualAmberType = 0;
+    private float manualAmberProgress = 0;
+    private int manualAdvBoss = 1;
+    private String calcMode = ru.antlegion.helper.core.CalcCore.MODE_TIME;
+    private int calcTier = 1;
+    private String calcHours = "24", calcBuff = "15000000", calcBuild = "30";
+    private String calcFood = "100", calcLeaves = "50", calcWater = "30", calcMushrooms = "20";
+
+    private void manualOtherCard(Ui ui) {
+        ui.cardBegin();
+        if (core.ai.task == AiTask.CALC) {
+            ui.heading("Калькулятор войск — ручной расчёт");
+            ui.hint("Введите параметры тренировки. Все вычисления выполняются на устройстве.");
+            calcMode = ui.segmented(new String[] {"По времени", "По мощи"}, ru.antlegion.helper.core.CalcCore.MODE_TIME.equals(calcMode) ? 0 : 1) == 0
+                ? ru.antlegion.helper.core.CalcCore.MODE_TIME : ru.antlegion.helper.core.CalcCore.MODE_BUFF;
+            String tierRaw = ui.numField("ai-calc-tier", String.valueOf(calcTier), "уровень 1–13", false, 2);
+            try { calcTier = Math.max(1, Math.min(13, Integer.parseInt(tierRaw))); } catch (Exception ignored) {}
+            if (ru.antlegion.helper.core.CalcCore.MODE_TIME.equals(calcMode)) calcHours = ui.numField("ai-calc-hours", calcHours, "ч ускорений", true, 10);
+            else calcBuff = ui.numField("ai-calc-buff", calcBuff, "мощь", true, 12);
+            calcBuild = ui.numField("ai-calc-build", calcBuild, "секунд на отряд", true, 10);
+            calcFood = ui.numField("ai-calc-food", calcFood, "еда", true, 10);
+            calcLeaves = ui.numField("ai-calc-leaves", calcLeaves, "листья", true, 10);
+            calcWater = ui.numField("ai-calc-water", calcWater, "вода", true, 10);
+            calcMushrooms = ui.numField("ai-calc-mush", calcMushrooms, "грибы", true, 10);
+            if (ui.button("Рассчитать войска", Ui.PRIMARY)) {
+                ru.antlegion.helper.core.CalcCore.MainResult result = ru.antlegion.helper.core.CalcCore.computeMain(
+                    calcMode, calcTier, calcHours, calcBuff, calcBuild, calcFood, calcLeaves, calcWater, calcMushrooms);
+                StringBuilder out = new StringBuilder(result.modeTitle);
+                for (ru.antlegion.helper.core.CalcCore.Row row : result.stats) out.append("\\n").append(row.label).append(": ").append(row.value);
+                for (ru.antlegion.helper.core.CalcCore.Group group : result.groups) {
+                    out.append("\\n").append(group.title);
+                    for (ru.antlegion.helper.core.CalcCore.Row row : group.rows) out.append("\\n").append(row.label).append(": ").append(row.value);
+                }
+                core.ai.showManualResult(out.toString());
+            }
+        } else if (core.ai.task == AiTask.AMBER) {
+            ui.heading("Симулятор наследий — ручной ввод");
+            ui.hint("Выберите вид янтаря и текущий процент прогресса. Оценка использует заданные в приложении шансы; они могут быть приблизительными.");
+            manualAmberType = ui.segmented(new String[] {"Обычный", "Редкий", "Эпический"}, manualAmberType);
+            ui.label("Прогресс мифического: " + Math.round(manualAmberProgress) + "%", Ui.T_BODY, false, Theme.INK2);
+            manualAmberProgress = ui.slider("ai-amber-progress", manualAmberProgress, 0, 99, 1);
+            if (ui.button("Оценить попытки", Ui.PRIMARY)) {
+                String result = core.amber.apply(manualAmberType, Math.round(manualAmberProgress));
+                core.ai.showManualResult(result);
+            }
+        } else if (core.ai.task == AiTask.LEGACY) {
+            ui.heading("Наследия — ручная отметка");
+            ui.hint(ru.antlegion.helper.core.LegacyData.DEMO
+                ? "Встроенный каталог пока демонстрационный. Отметки сохраняются локально, но список не полный."
+                : "Отметьте наследия, которые уже есть у вас.");
+            core.legacy.mainTroop = ui.segmented(ru.antlegion.helper.core.LegacyData.TROOPS, core.legacy.mainTroop);
+            ui.label("Получено: " + core.legacy.ownedCount(), Ui.T_BODY, true, Theme.INK2);
+            java.util.List<ru.antlegion.helper.core.LegacyData.Legacy> items = core.legacy.list();
+            int shown = Math.min(12, items.size());
+            for (int i = 0; i < shown; i++) {
+                ru.antlegion.helper.core.LegacyData.Legacy item = items.get(i);
+                boolean owned = core.legacy.own.contains(item.id);
+                if (ui.buttonOn((owned ? "✓ " : "＋ ") + item.name, Ui.CHIP, true)) core.legacy.toggle(item.id);
+            }
+            if (ui.button("Показать, что добирать", Ui.PRIMARY)) {
+                StringBuilder out = new StringBuilder("Рекомендуемые наследия:");
+                java.util.List<ru.antlegion.helper.core.LegacyData.Legacy> advice = core.legacy.advice();
+                for (int i = 0; i < Math.min(8, advice.size()); i++) out.append("\\n").append(i + 1).append(". ").append(advice.get(i).name);
+                core.ai.showManualResult(out.toString());
+                core.invalidate();
+            }
+        } else if (core.ai.task == AiTask.ADV) {
+            ui.heading("Приключения — ручной строй врагов");
+            ui.hint(ru.antlegion.helper.core.AdvData.DEMO
+                ? "Список муравьёв и таблица синергий в приложении демонстрационные. Результат ориентировочный."
+                : "Нажимайте клетки, чтобы менять тип врага.");
+            ui.label("Типы врагов: пусто → боец → стрелок → разведчик", Ui.T_SMALL, false, Theme.INK2);
+            for (int row = 0; row < 3; row++) {
+                ui.row(1,1,1);
+                for (int col = 0; col < 3; col++) {
+                    int i = row * 3 + col;
+                    ui.cell(col);
+                    String[] marks = {"·", "Б", "С", "Р"};
+                    int type = core.adv.form[i];
+                    String label = type < 0 ? marks[0] : marks[type + 1];
+                    if (ui.button(label, Ui.CHIP)) core.adv.cycle(i);
+                }
+                ui.rowEnd();
+            }
+            manualAdvBoss = ui.toggle("В центре босс", manualAdvBoss != 0) ? 1 : 0;
+            if (ui.button("Подобрать отряд", Ui.PRIMARY)) {
+                ru.antlegion.helper.core.AdvCore.Plan p = core.adv.plan();
+                StringBuilder out = new StringBuilder("Отряд:");
+                for (ru.antlegion.helper.core.AdvCore.Pick pick : p.squad) out.append("\\n").append(pick.ant.name).append(" — ").append(pick.stars).append("★");
+                if (p.squad.isEmpty()) out.append("\\nОтметьте своих муравьёв в разделе «Приключения».");
+                if (!p.active.isEmpty()) for (ru.antlegion.helper.core.AdvData.Syn syn : p.active) out.append("\\nСинергия: ").append(syn.name);
+                core.ai.showManualResult(out.toString());
+            }
+        } else if (core.ai.task == AiTask.HEX) {
+            ui.heading("Уничтожение блоков — подсказка по текущему полю");
+            ui.hint("Откройте раздел «Уничтожение блоков», заполните поле и лоток в редакторе, затем вернитесь сюда для расчёта.");
+            if (ui.button("Рассчитать лучший ход", Ui.PRIMARY)) {
+                core.hex.hint(false);
+                core.ai.showManualResult(core.hex.status);
+            }
+            ui.label("Текущее состояние поля и лотка хранится в приложении.", Ui.T_SMALL, false, Theme.INK2);
+        }
         ui.cardEnd();
     }
 
