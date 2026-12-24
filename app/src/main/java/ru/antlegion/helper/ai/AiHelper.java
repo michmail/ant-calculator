@@ -171,6 +171,29 @@ public final class AiHelper {
         }
     }
 
+    /** Сортировка колб: локально строит и проверяет план переливаний. */
+    public void solveSortManually(String[] flasks, int capacity) {
+        ru.antlegion.helper.core.SortCore.Analysis analysis = ru.antlegion.helper.core.SortCore.analyze(flasks, capacity);
+        if (!analysis.errors.isEmpty()) { showManualResult("Проверьте поле: " + analysis.errors.get(0)); return; }
+        if (analysis.unknown > 0) { showManualResult("Есть скрытые цвета (?): откройте их вручную и повторите расчёт."); return; }
+        ru.antlegion.helper.core.SortCore.Solution solution =
+            ru.antlegion.helper.core.SortCore.solve(flasks, capacity, false, 120000);
+        if (!solution.ok) { showManualResult("Решение не найдено. Проверьте цвета и вместимость колб."); return; }
+        if (solution.moves.isEmpty()) { showManualResult("Колбы уже отсортированы."); return; }
+        StringBuilder out = new StringBuilder("План переливаний (" + solution.moves.size() + " ходов):");
+        String[] state = flasks.clone();
+        int shown = Math.min(solution.moves.size(), 30);
+        for (int i = 0; i < shown; i++) {
+            int[] move = solution.moves.get(i);
+            out.append("\\n").append(i + 1).append(". Колба ").append(move[0] + 1)
+                .append(" → колба ").append(move[1] + 1);
+            state = ru.antlegion.helper.core.SortCore.apply(state, move);
+        }
+        if (shown < solution.moves.size()) out.append("\\n…ещё ").append(solution.moves.size() - shown).append(" ходов.");
+        out.append("\\nПлан рассчитан локально; перед каждым переливанием сверяйте поле.");
+        showManualResult(out.toString());
+    }
+
     // ------------------------------------------------------------------ управление
 
     private void setStatus(String s) {
