@@ -41,7 +41,7 @@ public final class AiScreen {
             taskCard(ui, true);
             controlCard(ui);
         }
-        if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);\n        autoCard(ui);
+        if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);\n        if (ai.task == AiTask.TRAP) manualTrapCard(ui);\n        autoCard(ui);
         condCard(ui);
         if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
         tariffCard(ui);
@@ -113,6 +113,39 @@ public final class AiScreen {
         }
         ui.cardEnd();
         ui.enabled = was;
+    }
+
+    // Ручная доска 5×5 для локальной подсказки в режиме «Муравьи в ловушке».
+    private final boolean[] manualTrapOpened = new boolean[25];
+    private boolean manualTrapCreate = false;
+    private int manualTrapScheme = 1;
+
+    private void manualTrapCard(Ui ui) {
+        ui.cardBegin();
+        ui.heading("Муравьи в ловушке — ручной режим");
+        ui.hint("Отметьте открытые клетки на поле 5×5. Подсказка рассчитывается на устройстве, без сервера.");
+        ui.row(1,1);
+        ui.cell(0); if (ui.buttonOn("Избегать", Ui.CHIP, !manualTrapCreate)) manualTrapCreate = false;
+        ui.cell(1); if (ui.buttonOn("Создать линии", Ui.CHIP, manualTrapCreate)) manualTrapCreate = true;
+        ui.rowEnd();
+        if (manualTrapCreate) {
+            ui.label("Номер схемы (1–8)", Ui.T_SMALL, false, Theme.INK2);
+            String v = ui.numField("trap-manual-scheme", String.valueOf(manualTrapScheme), null, false, 1);
+            try { manualTrapScheme = Math.max(1, Math.min(8, Integer.parseInt(v))); } catch (Exception ignored) { manualTrapScheme = 1; }
+        }
+        float gap = 4f;
+        float cellW = (ui.w - gap * 4) / 5f;
+        for (int row = 0; row < 5; row++) for (int col = 0; col < 5; col++) {
+            int i = row * 5 + col;
+            float bx = ui.x + col * (cellW + gap), by = ui.y + row * 38f;
+            if (ui.btn(bx, by, cellW, 34f, manualTrapOpened[i] ? "О" : "·", 0, Ui.CHIP, true, manualTrapOpened[i], Ui.T_BODY)) manualTrapOpened[i] = !manualTrapOpened[i];
+        }
+        ui.y += 5 * 38f + ui.gap;
+        ui.row(1,1);
+        ui.cell(0); if (ui.button("Очистить", Ui.SECONDARY)) java.util.Arrays.fill(manualTrapOpened, false);
+        ui.cell(1); if (ui.button("Рассчитать", Ui.PRIMARY)) core.ai.solveTrapManually(manualTrapOpened.clone(), manualTrapCreate, manualTrapScheme);
+        ui.rowEnd();
+        ui.cardEnd();
     }
 
     // Локальный ручной ввод цветочной доски: работает без сервера и OCR.
