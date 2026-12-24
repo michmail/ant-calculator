@@ -170,6 +170,17 @@ public class AiNewTasksTest {
                 check(Math.abs(grid.cell-cell)<=3,"local grid detector cell size");
             }
         }
+        // Локальная цветовая сегментация клеток без OCR и сети.
+        {
+            int[][] colors={{240,20,20},{235,25,18},{20,30,235},{25,35,230},{20,220,30},{25,215,35}};
+            CellClassifier.Colors clustered=CellClassifier.cluster(colors,3);
+            check(clustered!=null && clustered.labels.length==6,"cell color clustering returns labels");
+            if(clustered!=null) {
+                check(clustered.labels[0]==clustered.labels[1],"red cells share a cluster");
+                check(clustered.labels[2]==clustered.labels[3],"blue cells share a cluster");
+                check(clustered.labels[4]==clustered.labels[5],"green cells share a cluster");
+            }
+        }
         System.out.println("ai new tasks ok=" + ok + " bad=" + bad);
         if (bad > 0) System.exit(1);
     }
