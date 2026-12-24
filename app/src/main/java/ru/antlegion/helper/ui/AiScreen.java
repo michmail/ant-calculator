@@ -44,6 +44,7 @@ public final class AiScreen {
         if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);
         if (ai.task == AiTask.TRAP) manualTrapCard(ui);
         if (ai.task == AiTask.SORT) manualSortCard(ui);
+        if (ai.task == AiTask.TETRA) manualTetraCard(ui);
         autoCard(ui);
         condCard(ui);
         if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
@@ -190,6 +191,49 @@ public final class AiScreen {
         if (ui.button("Очистить", Ui.SECONDARY)) for (int i = 0; i < 35; i++) manualFlowerBoard.set(i, null);
         ui.cell(1);
         if (ui.button("Рассчитать", Ui.PRIMARY)) core.ai.solveFlowerManually(manualFlowerUnit, new java.util.ArrayList<Object>(manualFlowerBoard));
+        ui.rowEnd();
+        ui.cardEnd();
+    }
+
+    // Ручной ввод поля Тетрамино 9×9 и трёх фигур-пресетов.
+    private final boolean[] manualTetraBoard = new boolean[81];
+    private final int[] manualTetraPieces = {1, 2, 3};
+    private final String[] tetraPieceNames = {"нет", "квадрат", "линия", "угол", "Т-фигура"};
+    private void manualTetraCard(Ui ui) {
+        ui.cardBegin();
+        ui.heading("Тетрамино — ручной режим");
+        ui.hint("Отметьте занятые клетки поля. Для каждого слота выберите форму из списка. Это локальная подсказка, не распознавание экрана.");
+        ui.label("Фигуры в трёх слотах", Ui.T_BODY, true, Theme.INK2);
+        ui.row(1,1,1);
+        for (int i = 0; i < 3; i++) {
+            final int slot = i;
+            ui.cell(i);
+            if (ui.button(tetraPieceNames[manualTetraPieces[i]], Ui.CHIP)) manualTetraPieces[slot] = (manualTetraPieces[slot] + 1) % tetraPieceNames.length;
+        }
+        ui.rowEnd();
+        float gap = 3f, cellW = (ui.w - gap * 8) / 9f;
+        for (int row = 0; row < 9; row++) for (int col = 0; col < 9; col++) {
+            final int index = row * 9 + col;
+            float bx = ui.x + col * (cellW + gap), by = ui.y + row * 34f;
+            if (ui.btn(bx, by, cellW, 31f, manualTetraBoard[index] ? "■" : "·", 0, Ui.CHIP, true, manualTetraBoard[index], Ui.T_BODY)) manualTetraBoard[index] = !manualTetraBoard[index];
+        }
+        ui.y += 9 * 34f + ui.gap;
+        ui.row(1,1);
+        ui.cell(0);
+        if (ui.button("Очистить поле", Ui.SECONDARY)) java.util.Arrays.fill(manualTetraBoard, false);
+        ui.cell(1);
+        if (ui.button("Рассчитать", Ui.PRIMARY)) {
+            int[][][] shapes = new int[3][][];
+            int[][][] presets = {
+                null,
+                {{0,0},{0,1},{1,0},{1,1}},
+                {{0,0},{0,1},{0,2}},
+                {{0,0},{1,0},{1,1}},
+                {{0,0},{0,1},{0,2},{1,1}}
+            };
+            for (int i = 0; i < 3; i++) if (manualTetraPieces[i] > 0) shapes[i] = presets[manualTetraPieces[i]];
+            core.ai.solveTetraManually(manualTetraBoard.clone(), shapes, false);
+        }
         ui.rowEnd();
         ui.cardEnd();
     }
