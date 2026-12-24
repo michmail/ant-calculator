@@ -11,15 +11,13 @@ public final class Config {
     public static final String SUBSCRIBE_URL = "";
 
     /**
-     * Адрес вашего ИИ-сервера (Cloudflare Worker), например "https://ant-ai.ваш-аккаунт.workers.dev/".
-     * Пока пусто — ИИ-режим сообщает «ИИ-сервер ещё не подключён». Ключи моделей в приложение не вписываются никогда.
+     * Основной backend Ant Legion Helper.
+     * Сервер принимает снимки и пока сообщает, если распознавание конкретной игры ещё не откалибровано.
+     * В приложении нет ключей платных ИИ-провайдеров.
      */
-    public static final String AI_SERVER_URL = "https://functions.yandexcloud.net/d4evrrrdca2ieh648r9a";
+    public static final String AI_SERVER_URL = "https://server-ant-legion.onrender.com/";
 
-    /**
-     * true — для ИИ нужен токен подписки (блок «Доступ к ИИ»). Пока идёт проверка — false: токен не нужен.
-     * При включении поставьте REQUIRE_TOKEN = "1" и в server/wrangler.toml.
-     */
+    /** На текущем backend токен необязателен; включать его нужно одновременно с API_TOKEN на сервере. */
     public static final boolean AI_REQUIRE_TOKEN = false;
 
     public static final String APP_NAME = "Ant Legion Helper";
