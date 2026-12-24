@@ -57,17 +57,25 @@ public class AiHelperTest {
         }
     }
 
+    public static final class FakeFrame {
+        public int version;
+        FakeFrame(int version) { this.version = version; }
+        public int getWidth() { return 540; }
+        public int getHeight() { return 1200; }
+        public int getPixel(int x, int y) { return version * 1000003 + x * 31 + y; }
+    }
+
     static final class Frames implements FrameSource {
         boolean ready = true, nullFrame;
         float scale = 0.5f;
-        int grabs, released;
+        int grabs, released, version;
 
         public boolean ready() { return ready; }
         public String notReadyReason() { return "Захват экрана выключен"; }
         public void grab(FrameCallback cb) {
             grabs++;
             if (nullFrame) cb.onFrame(null, 0, 0, 1f);
-            else cb.onFrame(new Object(), 540, 1200, scale);
+            else cb.onFrame(new FakeFrame(version), 540, 1200, scale);
         }
         public void release(Object f) { released++; }
     }
@@ -214,25 +222,31 @@ public class AiHelperTest {
             Sched s = new Sched();
             Brain b = new Brain(s, three());
             AiHelper h = helper(s, new Store(), new Frames(), b);
+            Frames f = new Frames();
+            h = helper(s, new Store(), f, b);
             h.autoRefresh = true;
             h.refreshSec = 4;
             h.request();
             s.run(1000);
             check(b.calls == 1, "first call");
             s.run(4000);
-            check(b.calls == 2, "auto call after 4s, calls=" + b.calls);
+            check(b.calls == 1, "unchanged screen does not consume another AI request");
+            f.version++;
+            s.run(9000);
+            check(b.calls == 2, "changed screen triggers next call, calls=" + b.calls);
             h.clear();
             s.run(60000);
             check(b.calls == 2 && h.state() == AiHelper.IDLE, "clear stops auto");
-            // автообновление прекращается, когда исчерпан дневной лимит; неизменный Bitmap не расходует запросы
+            // Неизменный экран проверяется локально и не расходует дневной лимит.
             Sched s2 = new Sched();
             Brain b2 = new Brain(s2, three());
-            AiHelper h2 = helper(s2, new Store(), new Frames(), b2);
+            Frames f2 = new Frames();
+            AiHelper h2 = helper(s2, new Store(), f2, b2);
             h2.autoRefresh = true;
             h2.refreshSec = 3;
             h2.request();
             s2.run(10 * 60 * 1000);
-            check(b2.calls == AiAccess.FREE_STEPS_PER_DAY && h2.status().contains("лимит"), "auto daily limit calls=" + b2.calls + " " + h2.status());
+            check(b2.calls == 1 && h2.showing(), "unchanged screen keeps one AI call");
             // «готово» останавливает автообновление
             Sched s3 = new Sched();
             Brain b3 = new Brain(s3, AiDecision.done("всё"));
