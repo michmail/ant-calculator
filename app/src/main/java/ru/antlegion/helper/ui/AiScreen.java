@@ -72,6 +72,12 @@ public final class AiScreen {
         if (showing) {
             if (ai.message().length() > 0) ui.body(ai.message());
             for (String ln : ai.lines()) ui.label(ln, Ui.T_SMALL, false, Theme.INK2);
+            String nextProblem = problem();
+            ui.hint("Выполните показанное действие в игре, затем попросите проверить новый экран.");
+            if (ui.buttonOn("Я выполнил — проверить следующий шаг", Ui.PRIMARY, !busy && nextProblem == null)) {
+                if (ai.requestNextStep()) pf.collapse();
+            }
+            if (nextProblem != null) ui.label("Следующий шаг пока недоступен: " + nextProblem, Ui.T_SMALL, false, Theme.WARN_TX);
         }
         String problem = problem();
         if (!busy && problem != null) ui.label("Пока нельзя: " + problem, Ui.T_SMALL, false, Theme.WARN_TX);
