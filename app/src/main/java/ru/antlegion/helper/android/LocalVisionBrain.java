@@ -33,7 +33,7 @@ final class LocalVisionBrain implements AiBrain {
                     else if(obs.task==AiTask.TRAP){rows=5;cols=5;clusters=2;}
                     else if(obs.task==AiTask.FLOWER){rows=7;cols=5;clusters=5;}
                     else {
-                        result=AiDecision.needUser("Для этого режима локальный распознаватель ещё не настроен. Снимок никуда не отправлялся.");
+                        result=AiDecision.waitAndLook("Для этого режима локальный распознаватель ещё настраивается. Снимок никуда не отправлялся.");
                         if(run==generation)cb.done(result);
                         return;
                     }
