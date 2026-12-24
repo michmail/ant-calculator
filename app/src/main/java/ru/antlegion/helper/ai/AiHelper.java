@@ -414,7 +414,7 @@ public final class AiHelper {
             }
             return hash;
         } catch (Exception ignored) {
-            return 0L;
+            return System.identityHashCode(frame);
         }
     }
 
