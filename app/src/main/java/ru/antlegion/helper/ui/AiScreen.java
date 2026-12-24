@@ -43,6 +43,7 @@ public final class AiScreen {
         }
         if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);
         if (ai.task == AiTask.TRAP) manualTrapCard(ui);
+        if (ai.task == AiTask.SORT) manualSortCard(ui);
         autoCard(ui);
         condCard(ui);
         if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
@@ -189,6 +190,45 @@ public final class AiScreen {
         if (ui.button("Очистить", Ui.SECONDARY)) for (int i = 0; i < 35; i++) manualFlowerBoard.set(i, null);
         ui.cell(1);
         if (ui.button("Рассчитать", Ui.PRIMARY)) core.ai.solveFlowerManually(manualFlowerUnit, new java.util.ArrayList<Object>(manualFlowerBoard));
+        ui.rowEnd();
+        ui.cardEnd();
+    }
+
+    // Ручной ввод сортировки: 8 колб по 4 ячейки, без OCR и сети.
+    private final char[][] manualSortCells = new char[8][4];
+    private final char[] sortColors = {' ', 'a', 'b', 'c', 'd', 'e', 'f'};
+    private final String[] sortMarks = {"·", "К", "О", "Ж", "З", "С", "Ф"};
+    private void manualSortCard(Ui ui) {
+        ui.cardBegin();
+        ui.heading("Сортировка колб — ручной режим");
+        ui.hint("Заполните видимые слои в каждой колбе. Нажатие циклически меняет цвет. Порядок слоёв: снизу вверх.");
+        float gap = 4f, cellW = (ui.w - gap * 7) / 8f;
+        for (int layer = 3; layer >= 0; layer--) {
+            for (int flask = 0; flask < 8; flask++) {
+                int f = flask, l = layer;
+                char value = manualSortCells[f][l];
+                int state = 0;
+                for (int k = 1; k < sortColors.length; k++) if (sortColors[k] == value) state = k;
+                float bx = ui.x + flask * (cellW + gap), by = ui.y + (3 - layer) * 38f;
+                if (ui.btn(bx, by, cellW, 34f, sortMarks[state], 0, Ui.CHIP, true, state != 0, Ui.T_BODY)) {
+                    manualSortCells[f][l] = sortColors[(state + 1) % sortColors.length];
+                }
+            }
+        }
+        ui.y += 4 * 38f + ui.gap;
+        ui.row(1,1);
+        ui.cell(0);
+        if (ui.button("Очистить", Ui.SECONDARY)) for (int f = 0; f < 8; f++) java.util.Arrays.fill(manualSortCells[f], ' ');
+        ui.cell(1);
+        if (ui.button("Рассчитать", Ui.PRIMARY)) {
+            String[] flasks = new String[8];
+            for (int f = 0; f < 8; f++) {
+                StringBuilder value = new StringBuilder();
+                for (int l = 0; l < 4; l++) if (manualSortCells[f][l] != ' ') value.append(manualSortCells[f][l]);
+                flasks[f] = value.toString();
+            }
+            core.ai.solveSortManually(flasks, 4);
+        }
         ui.rowEnd();
         ui.cardEnd();
     }
