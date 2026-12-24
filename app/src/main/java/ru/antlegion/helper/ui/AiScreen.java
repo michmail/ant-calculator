@@ -41,7 +41,7 @@ public final class AiScreen {
             taskCard(ui, true);
             controlCard(ui);
         }
-        autoCard(ui);
+        if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);\n        autoCard(ui);
         condCard(ui);
         if (Config.AI_REQUIRE_TOKEN) accessCard(ui);
         tariffCard(ui);
@@ -113,6 +113,49 @@ public final class AiScreen {
         }
         ui.cardEnd();
         ui.enabled = was;
+    }
+
+    // Локальный ручной ввод цветочной доски: работает без сервера и OCR.
+    private final String[] flowerColors = {"", "white", "blue", "purple", "yellow", "red"};
+    private final String[] flowerMarks = {"·", "Б", "С", "Ф", "Ж", "К"};
+    private final java.util.ArrayList<Object> manualFlowerBoard = new java.util.ArrayList<Object>();
+    private String manualFlowerUnit = "scout";
+
+    private void manualFlowerCard(Ui ui) {
+        if (manualFlowerBoard.isEmpty()) for (int i = 0; i < 35; i++) manualFlowerBoard.add(null);
+        ui.cardBegin();
+        ui.heading("Цветочная доска — ручной режим");
+        ui.hint("Работает без интернета и распознавания. Нажимайте клетки, чтобы выбрать цвет: пусто → белый → синий → фиолетовый → жёлтый → красный.");
+        ui.row(1,1,1);
+        ui.cell(0); if (ui.buttonOn("Разведчик", Ui.CHIP, true) && !"scout".equals(manualFlowerUnit)) manualFlowerUnit = "scout";
+        ui.cell(1); if (ui.buttonOn("Боец", Ui.CHIP, true) && !"fighter".equals(manualFlowerUnit)) manualFlowerUnit = "fighter";
+        ui.cell(2); if (ui.buttonOn("Стрелок", Ui.CHIP, true) && !"shooter".equals(manualFlowerUnit)) manualFlowerUnit = "shooter";
+        ui.rowEnd();
+        float gap = 4f;
+        float cellW = (ui.w - gap * 6) / 7f;
+        for (int row = 0; row < 5; row++) {
+            for (int col = 0; col < 7; col++) {
+                int i = row * 7 + col;
+                String value = manualFlowerBoard.get(i) == null ? "" : String.valueOf(manualFlowerBoard.get(i));
+                int state = 0;
+                for (int k = 1; k < flowerColors.length; k++) if (flowerColors[k].equals(value)) state = k;
+                String mark = flowerMarks[state];
+                float bx = ui.x + col * (cellW + gap);
+                float by = ui.y + row * 38f;
+                if (ui.btn(bx, by, cellW, 34f, mark, 0, Ui.CHIP, true, state != 0, Ui.T_BODY)) {
+                    int next = (state + 1) % flowerColors.length;
+                    manualFlowerBoard.set(i, next == 0 ? null : flowerColors[next]);
+                }
+            }
+        }
+        ui.y += 5 * 38f + ui.gap;
+        ui.row(1,1);
+        ui.cell(0);
+        if (ui.button("Очистить", Ui.SECONDARY)) for (int i = 0; i < 35; i++) manualFlowerBoard.set(i, null);
+        ui.cell(1);
+        if (ui.button("Рассчитать", Ui.PRIMARY)) core.ai.solveFlowerManually(manualFlowerUnit, new java.util.ArrayList<Object>(manualFlowerBoard));
+        ui.rowEnd();
+        ui.cardEnd();
     }
 
     private void autoCard(Ui ui) {
