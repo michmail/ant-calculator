@@ -137,6 +137,23 @@ public class AiNewTasksTest {
         d = GamePlans.fromServer(Json.parse("{\"kind\":\"reading\",\"reading\":{\"names\":[]}}"), obs(AiTask.LEGACY), 3);
         check(d.status == AiDecision.NEED_USER, "legacy empty");
         check(AiTask.byId("hex") == AiTask.HEX && AiTask.byId("amber") == AiTask.AMBER && AiTask.byId("legacy") == AiTask.LEGACY, "new task ids");
+        // Тетрамино: планировщик должен вернуть легальный первый ход после поиска по последовательности.
+        {
+            int[] board = new int[81];
+            int[][][] pieces = new int[][][] {
+                {{0,0},{0,1},{0,2}},
+                {{0,0},{1,0},{1,1}},
+                {{0,0},{0,1},{1,0},{1,1}}
+            };
+            TetraPlanner.Move move = TetraPlanner.best(board, pieces, false);
+            check(move != null && move.slot >= 0 && move.slot < 3, "tetra sequence returns a move");
+            if (move != null) {
+                check(TetraCore.canPlace(board, move.shape, move.r, move.c), "tetra sequence first move is legal");
+            }
+            int[] blocked = new int[81];
+            java.util.Arrays.fill(blocked, 1);
+            check(TetraPlanner.best(blocked, pieces, false) == null, "tetra blocked board has no move");
+        }
         System.out.println("ai new tasks ok=" + ok + " bad=" + bad);
         if (bad > 0) System.exit(1);
     }
