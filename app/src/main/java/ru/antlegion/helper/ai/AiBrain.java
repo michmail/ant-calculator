@@ -21,6 +21,9 @@ public interface AiBrain {
 
     void decide(AiObservation obs, Callback cb);
 
+    /** Локальные алгоритмы не расходуют лимит; удалённые провайдеры могут требовать доступ. */
+    default boolean requiresAccess() { return false; }
+
     /** Прервать текущий запрос (пользователь нажал «Стоп»). */
     void cancel();
 }
