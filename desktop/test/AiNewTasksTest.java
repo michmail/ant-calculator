@@ -169,6 +169,14 @@ public class AiNewTasksTest {
                 check(Math.abs(grid.left-left)<=4 && Math.abs(grid.top-top)<=4,"local grid detector origin");
                 check(Math.abs(grid.cell-cell)<=3,"local grid detector cell size");
             }
+            int[] flower=new int[w*h];
+            java.util.Arrays.fill(flower,0xFFB8B8B8);
+            int fx=100,fy=40;
+            for(int y=fy;y<=fy+7*cell;y++)for(int x=fx;x<=fx+5*cell;x++)
+                if((x-fx)%cell<2||(y-fy)%cell<2)flower[y*w+x]=0xFF202020;
+            GridDetector.Result rectangular=GridDetector.detect(flower,w,h,7,5);
+            check(rectangular!=null,"local grid detector finds 7x5 board");
+            if(rectangular!=null)check(Math.abs(rectangular.left-fx)<=4&&Math.abs(rectangular.top-fy)<=4,"local rectangular grid origin");
         }
         // Локальная цветовая сегментация клеток без OCR и сети.
         {
