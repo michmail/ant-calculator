@@ -1,11 +1,10 @@
 package ru.antlegion.helper.ui;
 
-import ru.antlegion.helper.ai.AiAccess;
 import ru.antlegion.helper.ai.AiHelper;
 import ru.antlegion.helper.ai.AiTask;
 
 /**
- * Экран «ИИ-подсказки»: пользователь выбирает игру, ИИ по картинке экрана показывает поверх игры, что и куда нажать.
+ * Игровой помощник: локально анализирует экран и показывает поверх игры, что и куда нажать.
  * Приложение само ничего не нажимает — нажимает пользователь.
  */
 public final class AiScreen {
@@ -54,7 +53,7 @@ public final class AiScreen {
         ui.scrollEnd();
     }
 
-    /** Причина, мешающая подсказке: ИИ/захват/тариф или выключенный МОД (подсказки рисуются поверх игры службой МОД). */
+    /** Причина, мешающая подсказке: локальный анализатор, захват экрана или выключенный МОД. */
     private String problem() {
         String p = core.ai.problem();
         if (p == null && !pf.modRunning()) p = "Включите МОД на главном экране — подсказки рисуются поверх игры";
@@ -409,34 +408,6 @@ public final class AiScreen {
         boolean brain = ai.brain().ready();
         check(ui, "Распознаватель", brain, brain ? "Локальный модуль подключён; распознавание игровых элементов ещё настраивается" : ai.brain().notReadyReason());
         ui.hint("Захваченные кадры обрабатываются непосредственно на устройстве.");
-        ui.cardEnd();
-    }
-
-    private void accessCard(Ui ui) {
-        AiAccess acc = core.ai.access();
-        ui.cardBegin();
-        ui.heading("Доступ к ИИ");
-        ui.label("Токен: " + acc.tokenMasked(), Ui.T_BODY, true, acc.token().length() > 0 ? Theme.LEAF_INK : Theme.WARN_TX);
-        ui.hint("Токен выдаётся после оплаты подписки (или пробный). Скопируйте его и нажмите «Вставить».");
-        ui.row(1.3f, 1f);
-        ui.cell(0);
-        if (ui.button("Вставить токен из буфера", Ui.SECONDARY)) {
-            String t = pf.pasteText();
-            if (t != null && t.trim().startsWith("ANT1.")) {
-                acc.setToken(t);
-                core.ai.clear();
-                pf.toast("Токен сохранён");
-                core.invalidate();
-            } else if (t != null) {
-                pf.toast("В буфере не токен");
-            }
-        }
-        ui.cell(1);
-        if (ui.buttonOn("Удалить", Ui.GHOST, acc.token().length() > 0)) {
-            acc.setToken("");
-            core.invalidate();
-        }
-        ui.rowEnd();
         ui.cardEnd();
     }
 
