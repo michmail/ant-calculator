@@ -88,7 +88,7 @@ final class SiteScreenReader {
         int[][][] pieces=new int[3][][];
         float[] slotX=new float[3],slotY=new float[3];
         float boardSide=g.cell*TetraCore.SIZE;
-        float[] centers={g.left+boardSide*.15f,g.left+boardSide*.5f,g.left+boardSide*.85f};
+        float[] centers={g.left+boardSide*.177f,g.left+boardSide*.5f,g.left+boardSide*.823f};
         for(int slot=0;slot<3;slot++) {
             PieceMatch m=findPiece(image,g,centers[slot],boardSide);
             if(m==null) return AiDecision.waitAndLook("Поле 9×9 найдено, но фигура "+(slot+1)+" в лотке пока не распознана достаточно уверенно.");
@@ -126,17 +126,9 @@ final class SiteScreenReader {
                     mask[r][c]=on; if(on)count++;
                 }
                 if(count<1||count>5) continue;
-                int[][] shape=null; int mismatchBest=999;
-                for(int[][] candidate:SiteTetraShapes.ALL) {
-                    int[][] n=TetraCore.normalize(candidate);
-                    if(TetraCore.height(n)>5||TetraCore.width(n)>5) continue;
-                    boolean[][] expected=new boolean[5][5];
-                    for(int[] p:n) expected[p[0]][p[1]]=true;
-                    int mismatch=0;
-                    for(int r=0;r<5;r++)for(int c=0;c<5;c++)if(mask[r][c]!=expected[r][c])mismatch++;
-                    if(mismatch<mismatchBest){mismatchBest=mismatch;shape=n;}
-                    if(mismatch==0)break;
-                }
+                ru.antlegion.helper.ai.SiteTetraShapes.Match match=SiteTetraShapes.match(mask);
+                int[][] shape=match==null?null:match.shape;
+                int mismatchBest=match==null?999:match.mismatches;
                 int score=100-mismatchBest*7;
                 if(shape!=null && (best==null||score>best.score)) best=new PieceMatch(shape,top+2.5f*unit,score);
             }
