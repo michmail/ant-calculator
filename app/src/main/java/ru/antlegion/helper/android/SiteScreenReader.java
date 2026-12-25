@@ -60,16 +60,7 @@ final class SiteScreenReader {
     }
 
     private static int nearestFlower(int[] rgb) {
-        int best=-1; long bestD=Long.MAX_VALUE, second=Long.MAX_VALUE;
-        for(int i=0;i<FlowerCore.COLOR_RGB.length;i++) {
-            int c=FlowerCore.COLOR_RGB[i];
-            int[] p={(c>>16)&255,(c>>8)&255,c&255};
-            long d=dist(rgb,p);
-            if(d<bestD){second=bestD;bestD=d;best=i;} else if(d<second) second=d;
-        }
-        // SVG-иконки могут занимать не всю площадь ячейки; допускаем умеренное смешение с фоном.
-        if(bestD>3L*105*105 || (second-bestD)<3L*10*10) return -1;
-        return best;
+        return ru.antlegion.helper.ai.SiteGameProfiles.Flower.classify(rgb);
     }
 
     static AiDecision tetra(Bitmap image) {
