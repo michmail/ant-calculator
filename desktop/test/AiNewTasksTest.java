@@ -204,6 +204,11 @@ public class AiNewTasksTest {
                     || TetraCore.height(shape) > 5 || TetraCore.width(shape) > 5) valid = false;
             }
             check(valid, "site Tetramino shapes fit 5x5 tray");
+            boolean[][] centered = new boolean[5][5];
+            centered[1][1]=true; centered[1][2]=true; centered[1][3]=true; centered[2][2]=true;
+            SiteTetraShapes.Match match = SiteTetraShapes.match(centered);
+            check(match != null && match.mismatches == 0 && match.shape.length == 4,
+                "site Tetramino centered preview matching");
         }
         // Локальная цветовая сегментация клеток без OCR и сети.
         {
