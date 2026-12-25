@@ -171,12 +171,22 @@ public class AiNewTasksTest {
             }
             int[] flowerPixels=new int[w*h];
             java.util.Arrays.fill(flowerPixels,0xFFB8B8B8);
-            int fx=100,fy=40;
-            for(int y=fy;y<=fy+7*cell;y++)for(int x=fx;x<=fx+5*cell;x++)
+            int fx=60,fy=60;
+            for(int y=fy;y<=fy+5*cell;y++)for(int x=fx;x<=fx+7*cell;x++)
                 if((x-fx)%cell<2||(y-fy)%cell<2)flowerPixels[y*w+x]=0xFF202020;
-            GridDetector.Result rectangular=GridDetector.detect(flowerPixels,w,h,7,5);
-            check(rectangular!=null,"local grid detector finds 7x5 board");
-            if(rectangular!=null)check(Math.abs(rectangular.left-fx)<=4&&Math.abs(rectangular.top-fy)<=4,"local rectangular grid origin");
+            GridDetector.Result rectangular=GridDetector.detect(flowerPixels,w,h,5,7);
+            check(rectangular!=null,"local grid detector finds flower 5x7 board");
+            if(rectangular!=null)check(Math.abs(rectangular.left-fx)<=4&&Math.abs(rectangular.top-fy)<=4,"local flower grid origin");
+        }
+        // Каталог фигур с сайта: 61 шаблон, каждая фигура не больше пяти клеток.
+        {
+            check(SiteTetraShapes.ALL.length == 61, "site Tetramino catalog has 61 pieces");
+            boolean valid = true;
+            for (int[][] shape : SiteTetraShapes.ALL) {
+                if (shape == null || shape.length < 1 || shape.length > 5
+                    || TetraCore.height(shape) > 5 || TetraCore.width(shape) > 5) valid = false;
+            }
+            check(valid, "site Tetramino shapes fit 5x5 tray");
         }
         // Локальная цветовая сегментация клеток без OCR и сети.
         {
