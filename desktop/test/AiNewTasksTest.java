@@ -178,6 +178,23 @@ public class AiNewTasksTest {
             check(rectangular!=null,"local grid detector finds flower 5x7 board");
             if(rectangular!=null)check(Math.abs(rectangular.left-fx)<=4&&Math.abs(rectangular.top-fy)<=4,"local flower grid origin");
         }
+        // Контрольные параметры всех экранов взяты из профилей публичного сайта.
+        {
+            check(SiteGameProfiles.Tetra.ROWS == 9 && SiteGameProfiles.Tetra.SLOTS == 3
+                && SiteGameProfiles.Tetra.SHAPE_COUNT == 61, "site tetra profile");
+            check(SiteGameProfiles.Trap.ROWS == 5 && SiteGameProfiles.Trap.MAX_MOVES == 16
+                && SiteGameProfiles.Trap.TOTAL_LINES == 12 && SiteGameProfiles.Trap.SCHEMES == 8, "site trap profile");
+            check(SiteGameProfiles.Flower.ROWS == 5 && SiteGameProfiles.Flower.COLS == 7
+                && SiteGameProfiles.Flower.RGB.length == 5, "site flower profile");
+            check(SiteGameProfiles.Sort.MIN_FLASKS == 3 && SiteGameProfiles.Sort.MAX_FLASKS == 18
+                && SiteGameProfiles.Sort.RGB.length == 14, "site sort profile");
+            check(SiteGameProfiles.Hex.ROWS == 7 && SiteGameProfiles.Hex.CELLS == 37
+                && SiteGameProfiles.Hex.TRAY_SLOTS == 3, "site hex profile");
+            check(SiteGameProfiles.Adventures.ENEMIES == 9 && SiteGameProfiles.Adventures.SQUAD == 5,
+                "site adventures profile");
+            check(SiteGameProfiles.Calculator.LAST_TIER == 13 && SiteGameProfiles.Legacy.LEGACY_COUNT == 184,
+                "site calculator and legacy profiles");
+        }
         // Каталог фигур с сайта: 61 шаблон, каждая фигура не больше пяти клеток.
         {
             check(SiteTetraShapes.ALL.length == 61, "site Tetramino catalog has 61 pieces");
