@@ -23,6 +23,7 @@ public final class SiteGameProfiles {
         public static final String[] IDS={"white","blue","purple","yellow","red"};
         public static final int[] RGB={0xF5F5F5,0x3B82F6,0x8B5CF6,0xF59E0B,0xEF4444};
         public static final int MIN_COMBO=3, MAX_COMBO=4;
+        public static int classify(int[] rgb) { return nearest(rgb, RGB, 3L*105*105); }
     }
     public static final class Sort {
         public static final int MIN_FLASKS=3, MAX_FLASKS=18, DEFAULT_CAPACITY=4, COLORS_COUNT=14;
@@ -31,6 +32,7 @@ public final class SiteGameProfiles {
             0xE53935,0xFB8C00,0xFDD835,0x9CCC3C,0x2E9E4F,0x14B8A6,0x4FC3F7,
             0x2962FF,0x7E3FF2,0xF06292,0x8D5A3B,0x9E9E9E,0xF5F5F5,0x3A3A3F
         };
+        public static int classify(int[] rgb) { return nearest(rgb, RGB, 3L*90*90); }
     }
     public static final class Hex {
         public static final int RADIUS=3, ROWS=7, CELLS=37, TRAY_SLOTS=3, COLORS=6, BURN=10, GOAL=80;
@@ -46,6 +48,18 @@ public final class SiteGameProfiles {
     }
     public static final class Legacy {
         public static final int ANT_TYPES=46, LEGACY_COUNT=184;
+    }
+
+    private static int nearest(int[] rgb,int[] palette,long maxDistance) {
+        if(rgb==null||rgb.length<3)return -1;
+        int best=-1;long bestD=Long.MAX_VALUE,second=Long.MAX_VALUE;
+        for(int i=0;i<palette.length;i++) {
+            int[] p=rgb(palette[i]);
+            long dr=rgb[0]-p[0],dg=rgb[1]-p[1],db=rgb[2]-p[2];
+            long d=dr*dr+dg*dg+db*db;
+            if(d<bestD){second=bestD;bestD=d;best=i;}else if(d<second)second=d;
+        }
+        return bestD<=maxDistance && (second==Long.MAX_VALUE || second-bestD>300) ? best : -1;
     }
 
     /** Возвращает RGB-компоненты site palette без альфа-канала. */
