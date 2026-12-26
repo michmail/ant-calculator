@@ -14,6 +14,10 @@ public final class AiAction {
     /** Пояснение для журнала («Фигура 2 → клетка 4,5»). */
     public final String note;
 
+    /** Что обвести вместо стрелки: клетки на поле {x, y левого верхнего угла, сторона} и рамка фигуры в лотке {x, y, ширина, высота}. */
+    public float[][] cells;
+    public float[] source;
+
     private AiAction(int type, float x, float y, float x2, float y2, long ms, String note) {
         this.type = type;
         this.x = x;

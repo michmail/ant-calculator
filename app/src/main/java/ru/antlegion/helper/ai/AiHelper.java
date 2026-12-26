@@ -407,10 +407,10 @@ public final class AiHelper {
             int h = ((Number) hm.invoke(frame)).intValue();
             if (w < 1 || h < 1) return Long.MIN_VALUE;
             long hash = 0xcbf29ce484222325L;
-            for (int gy = 0; gy < 10; gy++) {
-                for (int gx = 0; gx < 10; gx++) {
-                    int x = Math.min(w - 1, (gx * 2 + 1) * w / 20);
-                    int y = Math.min(h - 1, (gy * 2 + 1) * h / 20);
+            for (int gy = 0; gy < 64; gy++) {
+                for (int gx = 0; gx < 36; gx++) {
+                    int x = Math.min(w - 1, (gx * 2 + 1) * w / 72);
+                    int y = Math.min(h - 1, (gy * 2 + 1) * h / 128);
                     int pixel = ((Number) pm.invoke(frame, x, y)).intValue();
                     hash ^= (pixel >>> 3) & 0x1f1f1f1f;
                     hash *= 0x100000001b3L;
@@ -455,7 +455,8 @@ public final class AiHelper {
             n++;
             String text = a.note.length() > 0 ? a.note : (a.type == AiAction.TAP ? "нажать здесь" : "перетащить сюда");
             ls.add(n + ". " + text);
-            hs.add(a.type == AiAction.TAP ? AiHint.tap(n, a.x * k, a.y * k, a.note) : AiHint.move(n, a.x * k, a.y * k, a.x2 * k, a.y2 * k, a.note));
+            AiHint hint = a.type == AiAction.TAP ? AiHint.tap(n, a.x * k, a.y * k, a.note) : AiHint.move(n, a.x * k, a.y * k, a.x2 * k, a.y2 * k, a.note);
+            hs.add(hint.outline(a.cells, a.source, k));
         }
         if (back) ls.add("Нажмите «Назад»");
         hints = Collections.unmodifiableList(hs);

@@ -200,8 +200,16 @@ public final class TetraPlanner {
         float tx = g.boardX + (m.c + w / 2f) * g.cell();
         float ty = g.boardY + (m.r + h / 2f) * g.cell() + g.liftY;
         int slot = Math.max(0, Math.min(2, m.slot));
-        return AiAction.swipe(g.slotX[slot], g.slotY[slot], tx, ty, 450,
+        AiAction a = AiAction.swipe(g.slotX[slot], g.slotY[slot], tx, ty, 450,
             "фигура " + (m.slot + 1) + " на строку " + (m.r + 1) + ", столбец " + (m.c + 1));
+        a.cells = new float[m.shape.length][];
+        for (int i = 0; i < m.shape.length; i++) {
+            a.cells[i] = new float[] {g.boardX + (m.c + m.shape[i][1]) * g.cell(), g.boardY + (m.r + m.shape[i][0]) * g.cell(), g.cell()};
+        }
+        // блоки в лотке идут с шагом ~0.555 клетки поля
+        float sw = (w * .555f + .15f) * g.cell(), sh = (h * .555f + .15f) * g.cell();
+        a.source = new float[] {g.slotX[slot] - sw / 2, g.slotY[slot] - sh / 2, sw, sh};
+        return a;
     }
 
     /** Действия на ход: нажатия-повороты (если нужны) и перетаскивание. Пустой список — хода нет. */

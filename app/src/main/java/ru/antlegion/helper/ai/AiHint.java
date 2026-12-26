@@ -8,6 +8,23 @@ public final class AiHint {
     public final float x, y, x2, y2;
     public final String label;
 
+    /** Если заданы — рисуется обводка клеток и фигуры в лотке, без стрелки. Координаты экрана. */
+    public float[][] cells;
+    public float[] source;
+
+    /** Перевести обводку из пикселей кадра в пиксели экрана. */
+    AiHint outline(float[][] c, float[] s, float k) {
+        if (c != null) {
+            cells = new float[c.length][3];
+            for (int i = 0; i < c.length; i++) for (int j = 0; j < 3; j++) cells[i][j] = c[i][j] * k;
+        }
+        if (s != null) {
+            source = new float[4];
+            for (int j = 0; j < 4; j++) source[j] = s[j] * k;
+        }
+        return this;
+    }
+
     private AiHint(int kind, int n, float x, float y, float x2, float y2, String label) {
         this.kind = kind;
         this.n = n;

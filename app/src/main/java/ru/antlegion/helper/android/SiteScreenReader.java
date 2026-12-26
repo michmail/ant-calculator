@@ -68,8 +68,6 @@ final class SiteScreenReader {
         TetraVision.Reading v=TetraVision.read(pixels,w,h);
         if(v==null) return AiDecision.waitAndLook("Тетрамино: поле 9×9 не найдено. Откройте мини-игру целиком.");
         if(!v.piecesOk) return AiDecision.waitAndLook("Поле найдено, фигуры читаются неуверенно — подождите, пока закончится анимация.");
-        int filled=0;
-        for(int x:v.board) filled+=x;
         TetraPlanner.Move move=TetraPlanner.best(v.board,v.pieces,false);
         if(move==null) return AiDecision.waitAndLook("Ни одна из фигур в лотке не помещается (или лоток пуст).");
         TetraPlanner.Geometry geo=new TetraPlanner.Geometry();
@@ -77,6 +75,6 @@ final class SiteScreenReader {
         for(int i=0;i<3;i++){geo.slotX[i]=v.slotX[i];geo.slotY[i]=v.slotY[i];}
         List<AiAction> actions=new ArrayList<AiAction>();
         actions.add(TetraPlanner.toAction(move,geo));
-        return AiDecision.act("Занято клеток: "+filled+". Ход: фигура "+(move.slot+1)+", строка "+(move.r+1)+", столбец "+(move.c+1)+".",actions);
+        return AiDecision.act("Поставьте обведённую фигуру в подсвеченное место.",actions);
     }
 }
