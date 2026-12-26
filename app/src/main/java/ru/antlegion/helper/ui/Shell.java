@@ -38,6 +38,8 @@ public final class Shell implements Ui.Screen {
 
         String pasteText();
 
+        String visitorCount();
+
         /** Захват экрана: идёт ли он, запуск (системный запрос), остановка, снимок в галерею, состояние для показа. */
         boolean captureRunning();
 
@@ -180,8 +182,8 @@ public final class Shell implements Ui.Screen {
         ui.w = ui.W - 24;
         ui.y = HEADER_H + 4;
         ui.enabled = true;
-        ai_bar = aiTaskOf(screen) != null && ui.keypadH() == 0f;
-        ui.bottomReserve = ai_bar ? AI_BAR_H : 0f;
+        ai_bar = false; // В тестовой сборке доступна только игра «Тетрамино».
+        ui.bottomReserve = 0f;
         switch (screen) {
             case CALC: calc.frame(ui); break;
             case TETRA: tetra.frame(ui); break;
@@ -307,49 +309,13 @@ public final class Shell implements Ui.Screen {
     private void home(Ui ui) {
         float h = ui.availH() - ui.y;
         ui.scrollBegin("home", h);
-        if (!pf.isOverlay()) modCard(ui);
-        aiCard(ui);
-        ui.heading("Инструменты");
-        for (int i = 0; i < TOOLS.length; i++) {
-            String[] t = TOOLS[i];
-            int target = Integer.parseInt(t[4]);
-            boolean live = target != 0;
-            float tw = ui.w - 24;
-            float lh1 = ui.textHeight(t[0], tw - 96, Ui.T_BODY, true);
-            String desc = live ? t[3] : t[3] + "\nСкоро в приложении.";
-            float lh2 = ui.textHeight(desc, tw, Ui.T_SMALL + 0.5f, false);
-            float ch = 12 + Math.max(lh1, 22f) + 16 + lh2 + 12;
-            boolean click = ui.btn(ui.x, ui.y, ui.w, ch, null, 0, Ui.SECONDARY, live, false, Ui.T_BODY);
-            ui.tagLast(t[0]);
-            float cx = ui.x + 12, cy = ui.y + 12;
-            for (String ln : ui.wrap(t[0], tw - 96, Ui.T_BODY, true)) {
-                ui.text(ln, cx, cy, Ui.T_BODY, true, live ? Theme.INK : Theme.MUTED);
-                cy += Ui.lineH(Ui.T_BODY);
-            }
-            badge(ui, ui.x + ui.w - 10, ui.y + 11, t[2]);
-            cy = ui.y + 12 + Math.max(lh1, 22f);
-            ui.text(t[1], cx, cy, Ui.T_SMALL, false, Theme.ACCENT_TEXT);
-            cy += 16;
-            for (String ln : ui.wrap(desc, tw, Ui.T_SMALL + 0.5f, false)) {
-                ui.text(ln, cx, cy, Ui.T_SMALL + 0.5f, false, Theme.INK2);
-                cy += Ui.lineH(Ui.T_SMALL + 0.5f);
-            }
-            ui.y += ch + 8;
-            if (click) screen = target;
-        }
-        ui.space(4);
-        captureCard(ui);
         ui.cardBegin();
-        ui.heading("Подписка и доступ");
-        ui.body("Оплата подписки — только через браузер на сайте. Аккаунты и доступы появятся позже.");
-        if (ui.button("Открыть страницу подписки", Ui.SECONDARY)) {
-            if (Config.SUBSCRIBE_URL.length() == 0) pf.toast("Оплата подписки появится позже");
-            else pf.openUrl(Config.SUBSCRIBE_URL);
-        }
+        ui.heading("Тестовая версия");
+        ui.body("В приложении доступна только игра «Тетрамино». Спасибо за участие в тестировании!");
+        if (ui.button("Играть в Тетрамино", Icons.PLAY, Ui.PRIMARY, 52)) screen = TETRA;
         ui.cardEnd();
-        if (!pf.isOverlay()) helpCard(ui);
-        ui.label(CalcTexts.FOOTER_COPY, Ui.T_SMALL, true, Theme.MUTED);
-        ui.label("Версия " + pf.version() + ". Неофициальное приложение для игроков, не связано с разработчиками игры.", Ui.T_SMALL, false, Theme.MUTED);
+        ui.space(12);
+        ui.label("Пользователей зашло: " + pf.visitorCount(), Ui.T_BODY, true, Theme.INK);
         ui.space(20);
         ui.scrollEnd();
     }
