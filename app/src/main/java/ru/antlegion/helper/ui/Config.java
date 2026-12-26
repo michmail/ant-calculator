@@ -31,5 +31,5 @@ public final class Config {
      */
     public static final String TEST_API_URL = "";
 
-    public static final String APP_NAME = "Ant Legion Helper";
+    public static final String APP_NAME = "MIVIX";
 }
