@@ -309,6 +309,8 @@ public final class Shell implements Ui.Screen {
         ui.scrollBegin("home", h);
         if (!pf.isOverlay()) modCard(ui);
         aiCard(ui);
+        // Карточки инструментов временно скрыты; исходные экраны и логика сохранены.
+        if (false) {
         ui.heading("Инструменты");
         for (int i = 0; i < TOOLS.length; i++) {
             String[] t = TOOLS[i];
@@ -336,6 +338,7 @@ public final class Shell implements Ui.Screen {
             }
             ui.y += ch + 8;
             if (click) screen = target;
+        }
         }
         ui.space(4);
         captureCard(ui);

@@ -43,7 +43,7 @@ public final class AiScreen {
         if (ai.task == AiTask.FLOWER) manualFlowerCard(ui);
         if (ai.task == AiTask.TRAP) manualTrapCard(ui);
         if (ai.task == AiTask.SORT) manualSortCard(ui);
-        if (ai.task == AiTask.TETRA) manualTetraCard(ui);
+        // Ручной редактор Тетрамино временно скрыт; его код и данные сохранены.
         if (ai.task == AiTask.CALC || ai.task == AiTask.ADV || ai.task == AiTask.HEX || ai.task == AiTask.AMBER || ai.task == AiTask.LEGACY) manualOtherCard(ui);
         autoCard(ui);
         condCard(ui);
@@ -97,7 +97,9 @@ public final class AiScreen {
         if (!editable) ui.enabled = false;
         ui.cardBegin();
         ui.heading("В какой игре подсказывать");
-        AiTask[] all = AiTask.ALL;
+        // Временно оставлена только задача «Тетрамино»; остальные варианты скрыты.
+        ai.task = AiTask.TETRA;
+        AiTask[] all = {AiTask.TETRA};
         float bw = (ui.w - ui.gap) / 2f, bh = 48f;
         for (int i = 0; i < all.length; i++) {
             float bx = ui.x + (i % 2) * (bw + ui.gap), by = ui.y + (i / 2) * (bh + ui.gap);
