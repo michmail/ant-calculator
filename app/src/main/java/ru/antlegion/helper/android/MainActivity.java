@@ -138,6 +138,7 @@ public class MainActivity extends Activity implements Shell.Platform {
 
     /** Если прошлый запуск закончился ошибкой — копируем отчёт в буфер обмена, чтобы его можно было прислать. */
     private void reportCrash() {
+        if (core == null) return;
         String s = core.store.get("crash.last", "");
         if (s == null || s.length() == 0) return;
         core.store.put("crash.last", "");
@@ -161,6 +162,7 @@ public class MainActivity extends Activity implements Shell.Platform {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQ_CAPTURE) return;
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         if (resultCode == RESULT_OK && data != null) {
             try {
                 Intent i = new Intent(this, CaptureService.class).setAction(CaptureService.ACTION_START)
