@@ -74,7 +74,7 @@ public class OverlayService extends Service {
     private WindowManager.LayoutParams hintLp;
     private WindowManager.LayoutParams panelLp, bubbleLp;
     private boolean panelShown, bubbleShown;
-    private boolean started, panelPlaced;
+    private boolean started, panelPlaced;\n    private int deadlineTicks;
     private int screenW, screenH;
     private float density = 1f;
     private String appliedSig = "";
@@ -102,7 +102,7 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        String action = intent == null ? ACTION_START : intent.getAction();
+        String action = intent == null ? ACTION_START : intent.getAction();\n        if (TestMode.isExpired()) { shutdown(); return START_NOT_STICKY; }
         if (ACTION_STOP.equals(action)) {
             shutdown();
             return START_NOT_STICKY;
