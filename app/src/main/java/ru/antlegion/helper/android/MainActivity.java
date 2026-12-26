@@ -44,7 +44,7 @@ public class MainActivity extends Activity implements Shell.Platform {
             if (TestMode.isExpired()) showExpired();
             else {
                 deadlineTicks++;
-                if (deadlineTicks % 60 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+                if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
                     @Override public void run() { showExpired(); }
                 });
                 deadlineHandler.postDelayed(this, 1000L);
