@@ -52,8 +52,11 @@ public final class TestMode {
                         if (( !new JSONObject(response.toString()).optBoolean("allowed", false) || !"active".equalsIgnoreCase(new JSONObject(response.toString()).optString("status", "")) ) && onExpired != null) {
                             new Handler(Looper.getMainLooper()).post(onExpired);
                         }
+                    } else if (onExpired != null) {
+                        new Handler(Looper.getMainLooper()).post(onExpired);
                     }
                 } catch (Exception ignored) {
+                    if (onExpired != null) new Handler(Looper.getMainLooper()).post(onExpired);
                 } finally {
                     if (connection != null) connection.disconnect();
                     statusCheckInFlight = false;
