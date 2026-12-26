@@ -618,6 +618,11 @@ public class OverlayService extends Service {
         public void run() {
             if (!started) return;
             try {
+                if (TestMode.isExpired()) { shutdown(); return; }
+                deadlineTicks++;
+                if (deadlineTicks % 3 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+                    @Override public void run() { shutdown(); }
+                });
                 check();
             } catch (RuntimeException ignored) {
             }
