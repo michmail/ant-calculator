@@ -23,5 +23,5 @@ public final class Config {
     /** Серверная проверка срока доступа. */
     public static final String LICENSE_API_URL = "https://bbaea73s4av44delbkro.containers.yandexcloud.net";
 
-    public static final String APP_NAME = "Ant Legion Helper";
+    public static final String APP_NAME = "MIVIX";
 }
