@@ -75,6 +75,7 @@ public class OverlayService extends Service {
     private WindowManager.LayoutParams panelLp, bubbleLp;
     private boolean panelShown, bubbleShown;
     private boolean started, panelPlaced;
+    private int deadlineTicks;
     private int screenW, screenH;
     private float density = 1f;
     private String appliedSig = "";
@@ -621,6 +622,10 @@ public class OverlayService extends Service {
             if (!started) return;
             try {
                 check();
+                deadlineTicks++;
+                if (deadlineTicks % 30 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.TEST_API_URL, new Runnable() {
+                    @Override public void run() { shutdown(); }
+                });
             } catch (RuntimeException ignored) {
             }
             handler.postDelayed(this, WATCHDOG_MS);
