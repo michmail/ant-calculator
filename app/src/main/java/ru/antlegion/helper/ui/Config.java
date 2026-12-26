@@ -20,5 +20,8 @@ public final class Config {
     /** На текущем backend токен необязателен; включать его нужно одновременно с API_TOKEN на сервере. */
     public static final boolean AI_REQUIRE_TOKEN = false;
 
+    /** Cloudflare Worker URL после публикации server/worker.js, например https://ant-ai.example.workers.dev */
+    public static final String TEST_API_URL = "";
+
     public static final String APP_NAME = "Ant Legion Helper";
 }
