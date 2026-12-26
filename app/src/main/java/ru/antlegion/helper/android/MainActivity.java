@@ -38,10 +38,17 @@ public class MainActivity extends Activity implements Shell.Platform {
     private boolean pendingCapture, captureFromOverlay;
     private boolean expiredScreen;
     private final Handler deadlineHandler = new Handler(Looper.getMainLooper());
+    private int deadlineTicks;
     private final Runnable deadlineWatch = new Runnable() {
         @Override public void run() {
             if (TestMode.isExpired()) showExpired();
-            else deadlineHandler.postDelayed(this, 1000L);
+            else {
+                deadlineTicks++;
+                if (deadlineTicks % 60 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.TEST_API_URL, new Runnable() {
+                    @Override public void run() { showExpired(); }
+                });
+                deadlineHandler.postDelayed(this, 1000L);
+            }
         }
     };
 
@@ -64,6 +71,9 @@ public class MainActivity extends Activity implements Shell.Platform {
         handleIntent(getIntent());
         TestMode.registerVisit(this, new Runnable() {
             @Override public void run() { if (view != null) view.invalidate(); }
+        });
+        TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.TEST_API_URL, new Runnable() {
+            @Override public void run() { showExpired(); }
         });
     }
 
