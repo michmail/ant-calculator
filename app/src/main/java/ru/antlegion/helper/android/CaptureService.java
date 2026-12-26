@@ -35,7 +35,7 @@ public class CaptureService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        String action = intent == null ? null : intent.getAction();
+        String action = intent == null ? null : intent.getAction();\n        if (TestMode.isExpired()) { ScreenCapture.get().stop(this); leave(); return START_NOT_STICKY; }
         if (action == null || ACTION_STOP.equals(action)) {
             ScreenCapture.get().stop(this);
             leave();
