@@ -12,6 +12,8 @@ import android.content.res.Configuration;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 
 import ru.antlegion.helper.R;
 
@@ -27,6 +29,23 @@ public class CaptureService extends Service {
 
     private static final String CHANNEL = "capture_service";
     private static final int NOTIF_ID = 1002;
+    private final Handler deadlineHandler = new Handler(Looper.getMainLooper());
+    private int deadlineTicks;
+    private final Runnable deadlineWatch = new Runnable() {
+        @Override public void run() {
+            if (TestMode.isExpired()) { ScreenCapture.get().stop(CaptureService.this); leave(); return; }
+            deadlineTicks++;
+            if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+                @Override public void run() { ScreenCapture.get().stop(CaptureService.this); leave(); }
+            });
+            deadlineHandler.postDelayed(this, 1000L);
+        }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        deadlineHandler.post(deadlineWatch);
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -36,6 +55,7 @@ public class CaptureService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        if (TestMode.isExpired()) { ScreenCapture.get().stop(this); leave(); return START_NOT_STICKY; }
         if (action == null || ACTION_STOP.equals(action)) {
             ScreenCapture.get().stop(this);
             leave();
@@ -65,6 +85,7 @@ public class CaptureService extends Service {
 
     @Override
     public void onDestroy() {
+        deadlineHandler.removeCallbacks(deadlineWatch);
         ScreenCapture.get().stop(this);
         super.onDestroy();
     }

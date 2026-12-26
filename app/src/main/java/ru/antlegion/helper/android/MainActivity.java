@@ -8,6 +8,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.widget.TextView;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,6 +36,21 @@ public class MainActivity extends Activity implements Shell.Platform {
     private AntView view;
     private boolean pendingStart;
     private boolean pendingCapture, captureFromOverlay;
+    private boolean expiredScreen;
+    private final Handler deadlineHandler = new Handler(Looper.getMainLooper());
+    private int deadlineTicks;
+    private final Runnable deadlineWatch = new Runnable() {
+        @Override public void run() {
+            if (TestMode.isExpired()) showExpired();
+            else {
+                deadlineTicks++;
+                if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+                    @Override public void run() { showExpired(); }
+                });
+                deadlineHandler.postDelayed(this, 1000L);
+            }
+        }
+    };
 
     private final Runnable barsListener = new Runnable() {
         @Override
@@ -42,12 +62,32 @@ public class MainActivity extends Activity implements Shell.Platform {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (TestMode.isExpired()) { showExpired(); return; }
         core = App.core(this);
         shell = new Shell(core, this);
         view = new AntView(this, core, shell);
         setContentView(view);
         applyBars();
         handleIntent(getIntent());
+        TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+            @Override public void run() { showExpired(); }
+        });
+    }
+
+    private void showExpired() {
+        if (expiredScreen) return;
+        expiredScreen = true;
+        deadlineHandler.removeCallbacks(deadlineWatch);
+        stopService(new Intent(this, OverlayService.class));
+        stopService(new Intent(this, CaptureService.class).setAction(CaptureService.ACTION_STOP));
+        TextView message = new TextView(this);
+        message.setText("ТЕСТИРОВАНИЕ ЗАВЕРШЕНО\n\nДоступ к приложению закрыт.");
+        message.setTextColor(Color.WHITE);
+        message.setTextSize(22f);
+        message.setGravity(Gravity.CENTER);
+        message.setPadding(32, 32, 32, 32);
+        message.setBackgroundColor(Color.rgb(28, 19, 12));
+        setContentView(message);
     }
 
     private void handleIntent(Intent i) {
@@ -61,19 +101,24 @@ public class MainActivity extends Activity implements Shell.Platform {
     @Override
     protected void onStart() {
         super.onStart();
-        core.addListener(barsListener);
-        applyBars();
+        if (core != null) core.addListener(barsListener);
+        deadlineHandler.removeCallbacks(deadlineWatch);
+        deadlineHandler.post(deadlineWatch);
+        if (core != null) applyBars();
     }
 
     @Override
     protected void onStop() {
-        core.removeListener(barsListener);
+        deadlineHandler.removeCallbacks(deadlineWatch);
+        if (core != null) core.removeListener(barsListener);
         super.onStop();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (TestMode.isExpired()) { showExpired(); return; }
+        if (view == null || shell == null) return;
         if (pendingCapture) {
             pendingCapture = false;
             captureStart();
@@ -93,6 +138,7 @@ public class MainActivity extends Activity implements Shell.Platform {
 
     /** Если прошлый запуск закончился ошибкой — копируем отчёт в буфер обмена, чтобы его можно было прислать. */
     private void reportCrash() {
+        if (core == null) return;
         String s = core.store.get("crash.last", "");
         if (s == null || s.length() == 0) return;
         core.store.put("crash.last", "");
@@ -116,6 +162,7 @@ public class MainActivity extends Activity implements Shell.Platform {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQ_CAPTURE) return;
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         if (resultCode == RESULT_OK && data != null) {
             try {
                 Intent i = new Intent(this, CaptureService.class).setAction(CaptureService.ACTION_START)
@@ -173,6 +220,8 @@ public class MainActivity extends Activity implements Shell.Platform {
 
     @Override
     public void modStart() {
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         if (!Settings.canDrawOverlays(this)) {
             pendingStart = true;
             Sys.toast(this, "Включите «Поверх других приложений» для Ant Legion Helper и вернитесь назад");
@@ -196,6 +245,8 @@ public class MainActivity extends Activity implements Shell.Platform {
     }
 
     private void launchService() {
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         try {
             Intent i = new Intent(this, OverlayService.class).setAction(OverlayService.ACTION_START);
             startForegroundService(i);
@@ -287,6 +338,8 @@ public class MainActivity extends Activity implements Shell.Platform {
     @SuppressWarnings("deprecation")
     @Override
     public void captureStart() {
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
+        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         try {
             MediaProjectionManager m = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
             startActivityForResult(m.createScreenCaptureIntent(), REQ_CAPTURE);
