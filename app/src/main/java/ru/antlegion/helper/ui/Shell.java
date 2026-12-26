@@ -103,7 +103,7 @@ public final class Shell implements Ui.Screen {
     }
 
     public void open(int s) {
-        screen = s;
+        screen = (s == HOME || s == TETRA || s == SETTINGS) ? s : HOME;
     }
 
     private boolean childModal() {
@@ -157,6 +157,7 @@ public final class Shell implements Ui.Screen {
 
     @Override
     public void frame(Ui ui) {
+        if (screen != HOME && screen != TETRA && screen != SETTINGS) screen = HOME;
         if (backReq) {
             backReq = false;
             if (screen == CALC && calc.modalOpen()) calc.closeModal(ui);
