@@ -623,7 +623,7 @@ public class OverlayService extends Service {
             try {
                 check();
                 deadlineTicks++;
-                if (deadlineTicks % 30 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.TEST_API_URL, new Runnable() {
+                if (deadlineTicks % 30 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
                     @Override public void run() { shutdown(); }
                 });
             } catch (RuntimeException ignored) {
