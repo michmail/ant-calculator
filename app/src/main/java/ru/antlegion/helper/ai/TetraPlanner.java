@@ -79,7 +79,7 @@ public final class TetraPlanner {
                                 int cumulative=node.cleared+cleared;
                                 Move first=node.first;
                                 if(first==null) first=new Move(slot,row,col,cleared*1000+TetraCore.heuristic(state),shape,rotationsTo(pieces[slot],shape));
-                                int score=cumulative*10000+TetraCore.heuristic(state)*20+emptySpaceScore(state);
+                                int score=cumulative*10+evaluate(state);
                                 SearchNode candidate=new SearchNode(state,used,first,cumulative,score);
                                 next.add(candidate);
                                 if(best==null || usedCount(candidate.used)>usedCount(best.used) || (usedCount(candidate.used)==usedCount(best.used) && candidate.depthScore>best.depthScore)) best=candidate;
@@ -130,20 +130,59 @@ public final class TetraPlanner {
         return s.toString();
     }
 
-    /** Небольшой бонус за сохранение компактных пустых областей и свободных клеток. */
-    private static int emptySpaceScore(int[] b) {
-        int empty=0, isolated=0;
-        for(int r=0;r<TetraCore.SIZE;r++) for(int c=0;c<TetraCore.SIZE;c++) {
-            if(b[r*TetraCore.SIZE+c]!=0) continue;
-            empty++;
-            boolean near=false;
-            for(int dr=-1;dr<=1;dr++) for(int dc=-1;dc<=1;dc++) {
-                int rr=r+dr,cc=c+dc;
-                if(rr>=0&&rr<TetraCore.SIZE&&cc>=0&&cc<TetraCore.SIZE&&b[rr*TetraCore.SIZE+cc]==0) near=true;
+    /** Все положения каждой из фигур игры на поле в виде битовых масок (81 клетка = два long). */
+    private static final long[][][] PLACES = places();
+
+    private static long[][][] places() {
+        long[][][] all = new long[TetraCore.SHAPES.length][][];
+        for (int s = 0; s < all.length; s++) {
+            int[][] shape = TetraCore.SHAPES[s];
+            ArrayList<long[]> list = new ArrayList<long[]>();
+            for (int r = 0; r <= TetraCore.SIZE - TetraCore.height(shape); r++) {
+                for (int c = 0; c <= TetraCore.SIZE - TetraCore.width(shape); c++) {
+                    long[] m = new long[2];
+                    for (int[] p : shape) {
+                        int i = (r + p[0]) * TetraCore.SIZE + c + p[1];
+                        m[i / 64] |= 1L << (i % 64);
+                    }
+                    list.add(m);
+                }
             }
-            if(!near) isolated++;
+            all[s] = list.toArray(new long[0][]);
         }
-        return empty-isolated*3;
+        return all;
+    }
+
+    /**
+     * Насколько удобным осталось поле. Главное — чтобы любая из будущих фигур имела куда встать;
+     * затем — побольше свободных клеток и поменьше рваных краёв и дыр.
+     */
+    private static int evaluate(int[] b) {
+        long lo = 0, hi = 0;
+        int empty = 0, edges = 0;
+        for (int i = 0; i < b.length; i++) {
+            if (b[i] != 0) {
+                if (i < 64) lo |= 1L << i;
+                else hi |= 1L << (i - 64);
+                continue;
+            }
+            empty++;
+            int r = i / TetraCore.SIZE, c = i % TetraCore.SIZE;
+            if (r == 0 || b[i - TetraCore.SIZE] != 0) edges++;
+            if (r == TetraCore.SIZE - 1 || b[i + TetraCore.SIZE] != 0) edges++;
+            if (c == 0 || b[i - 1] != 0) edges++;
+            if (c == TetraCore.SIZE - 1 || b[i + 1] != 0) edges++;
+        }
+        int mobility = 0;
+        for (long[][] shape : PLACES) {
+            int n = 0;
+            for (long[] m : shape) {
+                if ((m[0] & lo) == 0 && (m[1] & hi) == 0 && ++n == 6) break;
+            }
+            // фигура, которой некуда встать, — это будущий проигрыш
+            mobility += n == 0 ? -60 : n * 4;
+        }
+        return mobility + empty * 12 - edges * 24;
     }
 
     /** Поворот фигуры на 90° по часовой (клетки {строка, столбец}), результат нормализован. */

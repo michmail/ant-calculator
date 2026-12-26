@@ -337,7 +337,8 @@ public final class AiHelper {
             fail("Не удалось получить кадр экрана");
             return;
         }
-        long fingerprint = frameFingerprint(frame);
+        Long state_ = brain.fingerprint(frame, task);
+        long fingerprint = state_ != null ? state_.longValue() : frameFingerprint(frame);
         if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint == lastFrameFingerprint) {
             frames.release(frame);
             state = SHOWING;
@@ -349,6 +350,13 @@ public final class AiHelper {
         // бегущая строка и анимации не дают двух одинаковых кадров — ждём не больше двух раз
         if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint && unstable < 2) {
             unstable++;
+            if (state_ != null && !hints.isEmpty()) {
+                // позиция изменилась — старую обводку убираем сразу, новую покажем после перепроверки
+                hints = Collections.emptyList();
+                lines = Collections.emptyList();
+                message = "";
+                lastFrameFingerprint = Long.MIN_VALUE + 1;
+            }
             candidateFrameFingerprint = fingerprint;
             frames.release(frame);
             state = SHOWING;

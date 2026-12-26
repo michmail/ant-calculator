@@ -15,6 +15,10 @@ import ru.antlegion.helper.ai.AiTask;
 final class LocalVisionBrain implements AiBrain {
     private volatile int generation;
 
+    @Override public Long fingerprint(Object frame, AiTask task) {
+        return task == AiTask.TETRA && frame instanceof Bitmap ? SiteScreenReader.tetraState((Bitmap) frame) : null;
+    }
+
     @Override public String name() { return "локальное распознавание экрана"; }
     @Override public boolean ready() { return true; }
     @Override public boolean requiresAccess() { return false; }

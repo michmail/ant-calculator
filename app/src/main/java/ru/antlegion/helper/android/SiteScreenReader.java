@@ -61,7 +61,24 @@ final class SiteScreenReader {
         return ru.antlegion.helper.ai.SiteGameProfiles.Flower.classify(rgb);
     }
 
+    /** Позиция, для которой сейчас показана обводка. */
+    private static volatile TetraVision.Reading shown;
+
+    static Long tetraState(Bitmap image) {
+        TetraVision.Reading s=shown;
+        if(s==null) return null;
+        int w=image.getWidth(), h=image.getHeight();
+        int[] pixels=new int[w*h];
+        image.getPixels(pixels,0,w,0,0,w,h);
+        TetraVision.Reading now=TetraVision.peek(pixels,w,h);
+        if(now==null) return Long.valueOf(-1L); // ушли из мини-игры или идёт анимация
+        // непонятная фигура в лотке (палец поверх) — не повод убирать подсказку
+        if(!now.piecesOk || !TetraVision.changed(s,now)) return Long.valueOf(TetraVision.stateHash(s));
+        return Long.valueOf(TetraVision.stateHash(now));
+    }
+
     static AiDecision tetra(Bitmap image) {
+        shown=null;
         int w=image.getWidth(), h=image.getHeight();
         int[] pixels=new int[w*h];
         image.getPixels(pixels,0,w,0,0,w,h);
@@ -70,6 +87,7 @@ final class SiteScreenReader {
         if(!v.piecesOk) return AiDecision.waitAndLook("Поле найдено, фигуры читаются неуверенно — подождите, пока закончится анимация.");
         TetraPlanner.Move move=TetraPlanner.best(v.board,v.pieces,false);
         if(move==null) return AiDecision.waitAndLook("Ни одна из фигур в лотке не помещается (или лоток пуст).");
+        shown=v;
         TetraPlanner.Geometry geo=new TetraPlanner.Geometry();
         geo.boardX=v.left; geo.boardY=v.top; geo.boardSide=v.cell*TetraCore.SIZE;
         for(int i=0;i<3;i++){geo.slotX[i]=v.slotX[i];geo.slotY[i]=v.slotY[i];}

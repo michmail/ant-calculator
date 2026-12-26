@@ -37,6 +37,40 @@ public final class TetraVision {
         return r;
     }
 
+    /** Быстрый взгляд только туда, где поле было в прошлый раз (без полного поиска). null — там его сейчас нет. */
+    public static Reading peek(int[] px, int w, int h) {
+        float[] l = last;
+        if (l == null || l[0] != w || l[1] != h) return null;
+        Img img = new Img(px, w, h);
+        if (score(img, l[2], l[3], l[4]) < .75f) return null;
+        Reading r = board(img, l[2], l[3], l[4]);
+        readPieces(img, r);
+        return r;
+    }
+
+    /**
+     * Нужна ли новая подсказка. false — поле то же самое, а из лотка разве что пропала фигура
+     * (её как раз тащат пальцем): тогда прежняя обводка остаётся на месте.
+     */
+    public static boolean changed(Reading shown, Reading now) {
+        if (!java.util.Arrays.equals(shown.board, now.board)) return true;
+        for (int i = 0; i < 3; i++) {
+            if (now.pieces[i] == null) continue;
+            if (shown.pieces[i] == null || !java.util.Arrays.deepEquals(sorted(shown.pieces[i]), sorted(now.pieces[i]))) return true;
+        }
+        return false;
+    }
+
+    public static long stateHash(Reading r) {
+        StringBuilder s = new StringBuilder(java.util.Arrays.toString(r.board));
+        for (int[][] p : r.pieces) s.append(p == null ? "-" : java.util.Arrays.deepToString(sorted(p)));
+        return s.toString().hashCode();
+    }
+
+    private static int[][] sorted(int[][] p) {
+        return ru.antlegion.helper.core.TetraCore.normalize(p);
+    }
+
     // ------------------------------------------------------------------ картинка
 
     private static final class Img {
