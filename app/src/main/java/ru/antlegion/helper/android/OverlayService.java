@@ -621,7 +621,7 @@ public class OverlayService extends Service {
                 if (TestMode.isExpired()) { shutdown(); return; }
                 deadlineTicks++;
                 if (deadlineTicks % 3 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
-                    @Override public void run() { shutdown(); }
+                    @Override public void run() { shutdown(); stopService(new Intent(OverlayService.this, CaptureService.class).setAction(CaptureService.ACTION_STOP)); }
                 });
                 check();
             } catch (RuntimeException ignored) {
