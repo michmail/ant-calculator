@@ -36,7 +36,7 @@ public final class TestMode {
             @Override public void run() {
                 HttpURLConnection connection = null;
                 try {
-                    URL url = new URL(endpoint.replaceAll("/+$", "") + "/status");
+                    URL url = new URL(endpoint.replaceAll("/+$", "") + "/license/status");
                     connection = (HttpURLConnection) url.openConnection();
                     connection.setRequestMethod("GET");
                     connection.setConnectTimeout(5000);
@@ -49,7 +49,7 @@ public final class TestMode {
                         String line;
                         while ((line = reader.readLine()) != null) response.append(line);
                         reader.close();
-                        if (new JSONObject(response.toString()).optBoolean("locked", false) && onExpired != null) {
+                        if (( !new JSONObject(response.toString()).optBoolean("allowed", false) || !"active".equalsIgnoreCase(new JSONObject(response.toString()).optString("status", "")) ) && onExpired != null) {
                             new Handler(Looper.getMainLooper()).post(onExpired);
                         }
                     }
