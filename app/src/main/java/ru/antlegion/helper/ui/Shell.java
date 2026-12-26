@@ -423,6 +423,13 @@ public final class Shell implements Ui.Screen {
             "- Если шарик всё же пропал — откройте Ant Helper и снова нажмите «МОД».",
         });
         if (ui.button("Настройки батареи", Ui.SECONDARY)) pf.requestBatterySettings();
+        ui.space(8);
+        ui.heading("Техническая поддержка");
+        ui.body("Если возникли вопросы или приложение работает неправильно — напишите нам на почту:");
+        ui.label(Config.SUPPORT_EMAIL, Ui.T_BODY, true, Theme.ACCENT_TEXT);
+        if (ui.button("Написать в поддержку", Ui.SECONDARY)) {
+            pf.openUrl("mailto:" + Config.SUPPORT_EMAIL + "?subject=MIVIX%20-%20техническая%20поддержка");
+        }
         ui.cardEnd();
     }
 
