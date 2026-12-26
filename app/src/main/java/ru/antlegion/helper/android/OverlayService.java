@@ -103,6 +103,10 @@ public class OverlayService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : intent.getAction();
+        if (TestMode.isExpired()) {
+            shutdown();
+            return START_NOT_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             shutdown();
             return START_NOT_STICKY;
@@ -624,6 +628,10 @@ public class OverlayService extends Service {
     };
 
     private void check() {
+        if (TestMode.isExpired()) {
+            shutdown();
+            return;
+        }
         if (!Settings.canDrawOverlays(this)) {
             Sys.toast(this, "МОД выключен: отозвано разрешение «Поверх других приложений»");
             shutdown();
@@ -643,6 +651,11 @@ public class OverlayService extends Service {
     // ------------------------------------------------------------------ Platform для панели
 
     private final class OverlayPlatform implements Shell.Platform {
+        @Override
+        public String visitorCount() {
+            return TestMode.visitorCountText();
+        }
+
         @Override
         public boolean isOverlay() {
             return true;
