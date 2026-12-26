@@ -155,10 +155,48 @@ document.getElementById("ml").onclick=async()=>{
 };
 </script></body></html>`;
 
+// Единый счётчик уникальных установок. Идентификатор устройства хешируется и не хранится открытым.
+const TEST_DEADLINE = Date.parse("2026-12-28T10:00:00Z"); // 13:00 Москва (UTC+3)
+
+export class VisitorCounter {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/visit" && req.method === "POST") {
+      let body;
+      try { body = await req.json(); } catch { return jsonResp({ error: "bad request" }, 400); }
+      const raw = String(body.id || "").slice(0, 256);
+      if (!raw) return jsonResp({ error: "missing id" }, 400);
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(raw)));
+      const key = "device:" + Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+      const count = await this.state.storage.transaction(async tx => {
+        const exists = await tx.get(key);
+        let total = Number(await tx.get("total") || 0);
+        if (!exists) { await tx.put(key, true); total += 1; await tx.put("total", total); }
+        return total;
+      });
+      return jsonResp({ count });
+    }
+    if (url.pathname === "/stats" && req.method === "GET") {
+      return jsonResp({ count: Number(await this.state.storage.get("total") || 0) });
+    }
+    return jsonResp({ error: "not found" }, 404);
+  }
+}
+
 export default {
   async fetch(req, env) {
     // ALLOW_ORIGIN — адрес вашего сайта (например https://example.ru); по умолчанию любой (для проверки)
     ORIGIN = String(env.ALLOW_ORIGIN || "*");
+    if (req.method === "GET" && new URL(req.url).pathname.endsWith("/status")) {
+      return jsonResp({ locked: Date.now() >= TEST_DEADLINE, deadline: "2026-12-28T13:00:00+03:00" });
+    }
+    const routePath = new URL(req.url).pathname.replace(/\\/$/, "");
+    if ((routePath.endsWith("/visit") && req.method === "POST") || (routePath.endsWith("/stats") && req.method === "GET")) {
+      if (!env.VISITORS) return jsonResp({ error: "analytics is not configured" }, 503);
+      const id = env.VISITORS.idFromName("ant-calculator-global");
+      return env.VISITORS.get(id).fetch(new Request("https://counter" + routePath, req));
+    }
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS() });
     const open = String(env.REQUIRE_TOKEN) === "0";
     // Режим проверки (без токена): страница проверки и список моделей поставщика
