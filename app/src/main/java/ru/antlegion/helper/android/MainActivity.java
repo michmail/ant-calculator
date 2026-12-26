@@ -73,7 +73,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         deadlineHandler.removeCallbacks(deadlineWatch);
         stopService(new Intent(this, OverlayService.class));
         TextView message = new TextView(this);
-        message.setText("ТЕСТИРОВАНИЕ ЗАВЕРШЕНО\\n\\nДоступ к приложению закрыт.");
+        message.setText("ТЕСТИРОВАНИЕ ЗАВЕРШЕНО\n\nДоступ к приложению закрыт.");
         message.setTextColor(Color.WHITE);
         message.setTextSize(22f);
         message.setGravity(Gravity.CENTER);
