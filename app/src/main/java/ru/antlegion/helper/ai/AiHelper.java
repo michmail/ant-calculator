@@ -33,6 +33,7 @@ public final class AiHelper {
     private int state = IDLE;
     private int runId;
     private int autoCount;
+    private int unstable;
     private int step;
     private long lastFrameFingerprint = Long.MIN_VALUE;
     private long candidateFrameFingerprint = Long.MIN_VALUE;
@@ -345,7 +346,9 @@ public final class AiHelper {
             scheduleAutoPoll(id);
             return;
         }
-        if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint) {
+        // бегущая строка и анимации не дают двух одинаковых кадров — ждём не больше двух раз
+        if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint && unstable < 2) {
+            unstable++;
             candidateFrameFingerprint = fingerprint;
             frames.release(frame);
             state = SHOWING;
@@ -355,6 +358,7 @@ public final class AiHelper {
             return;
         }
         lastFrameFingerprint = fingerprint;
+        unstable = 0;
         candidateFrameFingerprint = Long.MIN_VALUE;
         if (brain.requiresAccess() && !access.consume()) {
             frames.release(frame);

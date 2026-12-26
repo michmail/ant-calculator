@@ -197,7 +197,12 @@ public final class TetraCore {
         return true;
     }
 
-    /** Очистить заполненные строки и столбцы; вернуть очки (9 за каждую линию). */
+    private static boolean boxFull(int[] b, int r0, int c0) {
+        for (int r = r0; r < r0 + BOX; r++) for (int c = c0; c < c0 + BOX; c++) if (b[r * SIZE + c] == 0) return false;
+        return true;
+    }
+
+    /** Очистить заполненные строки, столбцы и квадраты 3×3; вернуть очки (9 за каждый). */
     public static int clearCompletedLines(int[] b) {
         boolean[] clear = new boolean[SIZE * SIZE];
         int lines = 0;
@@ -216,6 +221,14 @@ public final class TetraCore {
                 for (int r = 0; r < SIZE; r++) clear[r * SIZE + c] = true;
             }
         }
+        for (int br = 0; br < SIZE; br += BOX) {
+            for (int bc = 0; bc < SIZE; bc += BOX) {
+                if (!boxFull(b, br, bc)) continue;
+                lines++;
+                any = true;
+                for (int r = br; r < br + BOX; r++) for (int c = bc; c < bc + BOX; c++) clear[r * SIZE + c] = true;
+            }
+        }
         if (!any) return 0;
         for (int i = 0; i < clear.length; i++) if (clear[i]) b[i] = 0;
         return lines * 9;
@@ -225,6 +238,7 @@ public final class TetraCore {
         int pts = 0;
         for (int r = 0; r < SIZE; r++) if (rowFull(b, r)) pts += 9;
         for (int c = 0; c < SIZE; c++) if (colFull(b, c)) pts += 9;
+        for (int r = 0; r < SIZE; r += BOX) for (int c = 0; c < SIZE; c += BOX) if (boxFull(b, r, c)) pts += 9;
         return pts;
     }
 

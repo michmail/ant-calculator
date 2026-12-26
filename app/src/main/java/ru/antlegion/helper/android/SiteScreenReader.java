@@ -3,7 +3,7 @@ package ru.antlegion.helper.android;
 import android.graphics.Bitmap;
 import ru.antlegion.helper.ai.AiDecision;
 import ru.antlegion.helper.ai.AiAction;
-import ru.antlegion.helper.ai.SiteTetraShapes;
+import ru.antlegion.helper.ai.TetraVision;
 import ru.antlegion.helper.ai.TetraPlanner;
 import ru.antlegion.helper.core.FlowerCore;
 import ru.antlegion.helper.core.TetraCore;
@@ -16,8 +16,6 @@ import java.util.List;
  * Не обращается к сети. Любая неоднозначность приводит к WAIT, а не к выдуманному состоянию.
  */
 final class SiteScreenReader {
-    private static final int AMBER = 0xC6A259;
-    private static final int DARK = 0x1C1A10;
     private SiteScreenReader() {}
 
     static AiDecision flower(Bitmap image) {
@@ -64,80 +62,21 @@ final class SiteScreenReader {
     }
 
     static AiDecision tetra(Bitmap image) {
-        LocalGridVision.Result g = LocalGridVision.detect(image, TetraCore.SIZE, TetraCore.SIZE);
-        if (g == null) return AiDecision.waitAndLook("Тетрамино: не удалось уверенно найти поле 9×9.");
-        int[] board = new int[81];
+        int w=image.getWidth(), h=image.getHeight();
+        int[] pixels=new int[w*h];
+        image.getPixels(pixels,0,w,0,0,w,h);
+        TetraVision.Reading v=TetraVision.read(pixels,w,h);
+        if(v==null) return AiDecision.waitAndLook("Тетрамино: поле 9×9 не найдено. Откройте мини-игру целиком.");
+        if(!v.piecesOk) return AiDecision.waitAndLook("Поле найдено, фигуры читаются неуверенно — подождите, пока закончится анимация.");
         int filled=0;
-        int[] target={ (AMBER>>16)&255,(AMBER>>8)&255,AMBER&255 };
-        int[] empty={ (DARK>>16)&255,(DARK>>8)&255,DARK&255 };
-        for(int i=0;i<81;i++) {
-            long df=dist(g.rgb[i],target), de=dist(g.rgb[i],empty);
-            if(df<3L*100*100 && df<de) { board[i]=1; filled++; }
-            else board[i]=0;
-        }
-        // По CSS сайта три слота равной ширины; каждый предпросмотр — таблица 5×5.
-        int[][][] pieces=new int[3][][];
-        float[] slotX=new float[3],slotY=new float[3];
-        float boardSide=g.cell*TetraCore.SIZE;
-        float[] centers={g.left+boardSide*.177f,g.left+boardSide*.5f,g.left+boardSide*.823f};
-        for(int slot=0;slot<3;slot++) {
-            PieceMatch m=findPiece(image,g,centers[slot],boardSide);
-            if(m==null) return AiDecision.waitAndLook("Поле 9×9 найдено, но фигура "+(slot+1)+" в лотке пока не распознана достаточно уверенно.");
-            pieces[slot]=m.shape;
-            slotX[slot]=centers[slot];
-            slotY[slot]=m.centerY;
-        }
-        TetraPlanner.Move move=TetraPlanner.best(board,pieces,false);
-        if(move==null) return AiDecision.done("Распознаны поле и три фигуры, но легального размещения нет.");
+        for(int x:v.board) filled+=x;
+        TetraPlanner.Move move=TetraPlanner.best(v.board,v.pieces,false);
+        if(move==null) return AiDecision.waitAndLook("Ни одна из фигур в лотке не помещается (или лоток пуст).");
         TetraPlanner.Geometry geo=new TetraPlanner.Geometry();
-        geo.boardX=g.left; geo.boardY=g.top; geo.boardSide=boardSide;
-        for(int i=0;i<3;i++){geo.slotX[i]=slotX[i];geo.slotY[i]=slotY[i];}
+        geo.boardX=v.left; geo.boardY=v.top; geo.boardSide=v.cell*TetraCore.SIZE;
+        for(int i=0;i<3;i++){geo.slotX[i]=v.slotX[i];geo.slotY[i]=v.slotY[i];}
         List<AiAction> actions=new ArrayList<AiAction>();
         actions.add(TetraPlanner.toAction(move,geo));
-        return AiDecision.act("Тетрамино: поле 9×9 и три фигуры распознаны локально. Занято клеток: "+filled+". Лучший найденный ход: фигура "+(move.slot+1)+", строка "+(move.r+1)+", столбец "+(move.c+1)+".",actions);
-    }
-
-    private static final class PieceMatch {
-        final int[][] shape; final float centerY; final int score;
-        PieceMatch(int[][] s,float y,int score){shape=s;centerY=y;this.score=score;}
-    }
-
-    private static PieceMatch findPiece(Bitmap b, LocalGridVision.Result g, float centerX, float boardSide) {
-        int cell=g.cell;
-        PieceMatch best=null;
-        int minUnit=Math.max(7,(int)(cell*.36)), maxUnit=Math.max(minUnit+1,(int)(cell*.68));
-        int minTop=g.top+g.rows*cell+2, maxTop=Math.min(b.getHeight()-minUnit*5-2,g.top+g.rows*cell+(int)(cell*2.6));
-        for(int unit=minUnit;unit<=maxUnit;unit+=Math.max(1,cell/40)) {
-            for(int top=minTop;top<=maxTop;top+=Math.max(2,cell/12)) {
-                boolean[][] mask=new boolean[5][5]; int count=0;
-                for(int r=0;r<5;r++) for(int c=0;c<5;c++) {
-                    int x=Math.round(centerX+(c-2)*unit), y=top+Math.round((r+.5f)*unit);
-                    int[] rgb=mean(b,x,y,Math.max(2,unit/6));
-                    boolean on=dist(rgb,new int[]{198,162,89})<3L*85*85;
-                    mask[r][c]=on; if(on)count++;
-                }
-                if(count<1||count>5) continue;
-                ru.antlegion.helper.ai.SiteTetraShapes.Match match=SiteTetraShapes.match(mask);
-                int[][] shape=match==null?null:match.shape;
-                int mismatchBest=match==null?999:match.mismatches;
-                int score=100-mismatchBest*7;
-                if(shape!=null && (best==null||score>best.score)) best=new PieceMatch(shape,top+2.5f*unit,score);
-            }
-        }
-        return best!=null&&best.score>=86?best:null;
-    }
-
-    private static int[] mean(Bitmap b,int cx,int cy,int radius) {
-        long r=0,g=0,bl=0,n=0;
-        for(int y=Math.max(0,cy-radius);y<=Math.min(b.getHeight()-1,cy+radius);y+=2)
-            for(int x=Math.max(0,cx-radius);x<=Math.min(b.getWidth()-1,cx+radius);x+=2) {
-                int p=b.getPixel(x,y);r+=(p>>16)&255;g+=(p>>8)&255;bl+=p&255;n++;
-            }
-        return n==0?new int[]{0,0,0}:new int[]{(int)(r/n),(int)(g/n),(int)(bl/n)};
-    }
-
-    private static long dist(int[] a,int[] b) {
-        long r=a[0]-b[0],g=a[1]-b[1],bl=a[2]-b[2];
-        return r*r+g*g+bl*bl;
+        return AiDecision.act("Занято клеток: "+filled+". Ход: фигура "+(move.slot+1)+", строка "+(move.r+1)+", столбец "+(move.c+1)+".",actions);
     }
 }
