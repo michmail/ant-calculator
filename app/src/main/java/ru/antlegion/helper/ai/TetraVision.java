@@ -24,6 +24,9 @@ public final class TetraVision {
 
     private TetraVision() {}
 
+    /** Где поле было в прошлый раз: {ширина, высота кадра, x, y, клетка, доля щелей}. Поле не ездит — полный поиск не нужен. */
+    private static volatile float[] last;
+
     /** null — поле игры на кадре не найдено. */
     public static Reading read(int[] px, int w, int h) {
         if (px == null || w < 200 || h < 300 || px.length < w * h) return null;
@@ -84,6 +87,11 @@ public final class TetraVision {
     // ------------------------------------------------------------------ поле
 
     private static Reading findBoard(Img img) {
+        float[] l = last;
+        if (l != null && l[0] == img.w && l[1] == img.h
+            && score(img, l[2], l[3], l[4]) >= .93f && gaps(img, l[2], l[3], l[4]) >= l[5] - .06f) {
+            return board(img, l[2], l[3], l[4]);
+        }
         float best = 0;
         float bx = 0, by = 0, bc = 0, bestScore = 0;
         float minCell = Math.max(16, Math.min(img.w, img.h) / 16f), maxCell = Math.min(img.w / 8.7f, img.h / 12f);
@@ -125,6 +133,11 @@ public final class TetraVision {
                 }
             }
         }
+        last = new float[] {img.w, img.h, rx, ry, rc, gaps(img, rx, ry, rc)};
+        return board(img, rx, ry, rc);
+    }
+
+    private static Reading board(Img img, float rx, float ry, float rc) {
         Reading out = new Reading();
         out.left = Math.round(rx);
         out.top = Math.round(ry);

@@ -354,7 +354,7 @@ public final class AiHelper {
             state = SHOWING;
             status = "Проверяю изменение экрана…";
             changed();
-            scheduleAutoPoll(id);
+            scheduleAutoPoll(id, 400L); // перепроверяем быстро, а не через полный интервал
             return;
         }
         lastFrameFingerprint = fingerprint;
@@ -423,6 +423,10 @@ public final class AiHelper {
     }
 
     private void scheduleAutoPoll(final int id) {
+        scheduleAutoPoll(id, Math.max(2, refreshSec) * 1000L);
+    }
+
+    private void scheduleAutoPoll(final int id, long delayMs) {
         if (!autoRefresh) return;
         if (timer != null) sched.cancel(timer);
         timer = new Runnable() {
@@ -431,7 +435,7 @@ public final class AiHelper {
                 if (id == runId && state == SHOWING && autoRefresh) begin(0);
             }
         };
-        sched.post(timer, Math.max(2, refreshSec) * 1000L);
+        sched.post(timer, delayMs);
     }
 
     private void onDecision(int id, AiDecision d, float scale) {
