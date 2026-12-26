@@ -35,6 +35,20 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+// Generate the launcher artwork from the image uploaded at the repository root.
+def mivixIconResDir = layout.buildDirectory.dir("generated/mivixIcon/res")
+android.sourceSets.main.res.srcDir(mivixIconResDir)
+
+tasks.register("generateMivixLauncherIcon", Copy) {
+    from(rootProject.file("IMG_5798.jpeg"))
+    into(mivixIconResDir.map { it.dir("drawable-nodpi") })
+    rename { "mivix_launcher_foreground.jpeg" }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("generateMivixLauncherIcon")
+}
+
 // Внешних библиотек нет: приложение целиком на стандартном Android.
 dependencies {
 }
