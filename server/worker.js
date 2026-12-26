@@ -191,7 +191,7 @@ export default {
     if (req.method === "GET" && new URL(req.url).pathname.endsWith("/status")) {
       return jsonResp({ locked: Date.now() >= TEST_DEADLINE, deadline: "2026-12-28T13:00:00+03:00" });
     }
-    const routePath = new URL(req.url).pathname.replace(/\\/+$/, "");
+    const routePath = new URL(req.url).pathname.replace(/\/+$/, "");
     if ((routePath.endsWith("/visit") && req.method === "POST") || (routePath.endsWith("/stats") && req.method === "GET")) {
       if (!env.VISITORS) return jsonResp({ error: "analytics is not configured" }, 503);
       const id = env.VISITORS.idFromName("ant-calculator-global");
