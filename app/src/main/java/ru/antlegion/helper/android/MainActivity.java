@@ -7,7 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.ColorDrawable;\nimport android.graphics.Color;\nimport android.os.Handler;\nimport android.os.Looper;\nimport android.view.Gravity;\nimport android.widget.TextView;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -30,7 +30,7 @@ public class MainActivity extends Activity implements Shell.Platform {
     private Shell shell;
     private AntView view;
     private boolean pendingStart;
-    private boolean pendingCapture, captureFromOverlay;
+    private boolean pendingCapture, captureFromOverlay;\n    private boolean expiredScreen;\n    private final Handler deadlineHandler = new Handler(Looper.getMainLooper());\n    private int deadlineTicks;\n    private final Runnable deadlineWatch = new Runnable() {\n        @Override public void run() {\n            if (TestMode.isExpired()) showExpired();\n            else {\n                deadlineTicks++;\n                if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {\n                    @Override public void run() { showExpired(); }\n                });\n                deadlineHandler.postDelayed(this, 1000L);\n            }\n        }\n    };
 
     private final Runnable barsListener = new Runnable() {
         @Override
@@ -50,7 +50,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         handleIntent(getIntent());
     }
 
-    private void handleIntent(Intent i) {
+    private void showExpired() {\n        if (expiredScreen) return;\n        expiredScreen = true;\n        deadlineHandler.removeCallbacks(deadlineWatch);\n        stopService(new Intent(this, OverlayService.class));\n        stopService(new Intent(this, CaptureService.class).setAction(CaptureService.ACTION_STOP));\n        TextView message = new TextView(this);\n        message.setText("ТЕСТИРОВАНИЕ ЗАВЕРШЕНО\\n\\nДоступ к приложению закрыт.");\n        message.setTextColor(Color.WHITE);\n        message.setTextSize(22f);\n        message.setGravity(Gravity.CENTER);\n        message.setPadding(32, 32, 32, 32);\n        message.setBackgroundColor(Color.rgb(28, 19, 12));\n        setContentView(message);\n    }\n\n    private void handleIntent(Intent i) {
         if (i != null && ACTION_CAPTURE.equals(i.getAction())) {
             pendingCapture = true;
             captureFromOverlay = true;
@@ -172,7 +172,7 @@ public class MainActivity extends Activity implements Shell.Platform {
     }
 
     @Override
-    public void modStart() {
+    public void modStart() {\n        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         if (!Settings.canDrawOverlays(this)) {
             pendingStart = true;
             Sys.toast(this, "Включите «Поверх других приложений» для Ant Legion Helper и вернитесь назад");
@@ -195,7 +195,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         if (requestCode == REQ_NOTIF) launchService();
     }
 
-    private void launchService() {
+    private void launchService() {\n        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         try {
             Intent i = new Intent(this, OverlayService.class).setAction(OverlayService.ACTION_START);
             startForegroundService(i);
@@ -286,7 +286,7 @@ public class MainActivity extends Activity implements Shell.Platform {
 
     @SuppressWarnings("deprecation")
     @Override
-    public void captureStart() {
+    public void captureStart() {\n        if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         try {
             MediaProjectionManager m = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
             startActivityForResult(m.createScreenCaptureIntent(), REQ_CAPTURE);
