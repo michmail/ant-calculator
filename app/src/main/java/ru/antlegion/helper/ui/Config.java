@@ -29,6 +29,7 @@ public final class Config {
      * Необязательный адрес Cloudflare Worker для счётчика тестовых установок.
      * Оставить пустым, пока Worker не развёрнут.
      */
+    public static final String LICENSE_API_URL = "https://bbaea73s4av44delbkro.containers.yandexcloud.net";
     public static final String TEST_API_URL = "";
 
     public static final String APP_NAME = "Ant Legion Helper";
