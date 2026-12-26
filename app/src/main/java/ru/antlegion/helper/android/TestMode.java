@@ -21,9 +21,45 @@ public final class TestMode {
     // 28.12.2026 13:00 Europe/Moscow = 10:00 UTC.
     private static final long DEADLINE_UTC_MS = 1798452000000L;
     private static volatile int visitorCount = -1;
+    private static volatile boolean statusCheckInFlight;
 
     public static boolean isExpired() {
         return System.currentTimeMillis() >= DEADLINE_UTC_MS;
+    }
+
+
+    /** Серверное время/состояние — дополнительная защита от перевода часов телефона. */
+    public static void checkServerStatus(final String endpoint, final Runnable onExpired) {
+        if (endpoint == null || endpoint.trim().length() == 0 || statusCheckInFlight) return;
+        statusCheckInFlight = true;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection connection = null;
+                try {
+                    URL url = new URL(endpoint.replaceAll("/+$", "") + "/status");
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestMethod("GET");
+                    connection.setConnectTimeout(5000);
+                    connection.setReadTimeout(5000);
+                    int code = connection.getResponseCode();
+                    if (code >= 200 && code < 300) {
+                        BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(connection.getInputStream(), "UTF-8"));
+                        StringBuilder response = new StringBuilder();
+                        String line;
+                        while ((line = reader.readLine()) != null) response.append(line);
+                        reader.close();
+                        if (new JSONObject(response.toString()).optBoolean("locked", false) && onExpired != null) {
+                            new Handler(Looper.getMainLooper()).post(onExpired);
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (connection != null) connection.disconnect();
+                    statusCheckInFlight = false;
+                }
+            }
+        }, "ant-test-deadline").start();
     }
 
     public static String visitorCountText() {
