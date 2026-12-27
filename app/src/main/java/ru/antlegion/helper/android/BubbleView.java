@@ -13,8 +13,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
-import java.text.NumberFormat;
-import java.util.Locale;
 
 import ru.antlegion.helper.R;
 import ru.antlegion.helper.ui.AppCore;
@@ -29,9 +27,6 @@ public final class BubbleView extends View {
     private final Path clip = new Path();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Bitmap icon;
-    private final Runnable scoreListener = new Runnable() {
-        @Override public void run() { invalidate(); }
-    };
     private final Runnable blink = new Runnable() {
         @Override public void run() {
             // Перерисовываем только область индикатора, а не всю плавающую панель.
@@ -58,7 +53,7 @@ public final class BubbleView extends View {
         this.core = core;
         slop = ViewConfiguration.get(context).getScaledTouchSlop() * 1.5f;
         icon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_photo);
-        setContentDescription("MIVIX — очки Тетрамино и статус мода. Нажмите, чтобы открыть меню.");
+        setContentDescription("MIVIX — статус мода. Нажмите, чтобы открыть меню.");
         setFocusable(false);
         fill.setStyle(Paint.Style.FILL);
         text.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
@@ -72,14 +67,12 @@ public final class BubbleView extends View {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         blinkStarted = android.os.SystemClock.uptimeMillis();
-        core.addListener(scoreListener);
         handler.removeCallbacks(blink);
         handler.post(blink);
     }
 
     @Override protected void onDetachedFromWindow() {
         handler.removeCallbacks(blink);
-        core.removeListener(scoreListener);
         super.onDetachedFromWindow();
     }
 
@@ -122,17 +115,6 @@ public final class BubbleView extends View {
         float tx = ix + iconSize + 9f;
         float right = w - 8f;
         text.setTextAlign(Paint.Align.LEFT);
-        text.setColor(0xFFFFE7BD);
-        text.setTextSize(9f);
-        canvas.drawText("ОБЩИЕ ОЧКИ", tx, 17f, text);
-
-        String score = NumberFormat.getIntegerInstance(Locale.getDefault()).format(Math.max(0, core.tetra.score));
-        text.setColor(0xFFFFFFFF);
-        text.setTextSize(19f);
-        float maxWidth = Math.max(12f, right - tx);
-        while (text.measureText(score) > maxWidth && text.getTextSize() > 12f) text.setTextSize(text.getTextSize() - 1f);
-        canvas.drawText(score, tx, Math.min(h - 7f, 41f), text);
-
         long elapsed = android.os.SystemClock.uptimeMillis() - blinkStarted;
         float pulse = 0.35f + 0.65f * (0.5f + 0.5f * (float)Math.sin(elapsed * Math.PI / 480.0));
         int alpha = Math.max(70, Math.min(255, (int)(pulse * 255f)));
