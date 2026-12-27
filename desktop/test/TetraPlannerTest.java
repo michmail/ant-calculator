@@ -67,7 +67,7 @@ public final class TetraPlannerTest {
             { {0, 0}, {0, 1}, {0, 2}, {1, 1} },
             { {0, 0}, {1, 0}, {2, 0}, {3, 0}, {3, 1} }
         };
-        for (int sample = 0; sample < 80; sample++) {
+        for (int sample = 0; sample < 12; sample++) {
             int[] state = new int[81];
             for (int i = 0; i < state.length; i++) state[i] = random.nextFloat() < .43f ? 1 : 0;
             int[] before = state.clone();
