@@ -41,7 +41,7 @@ public final class BubbleView extends View {
             float h = getHeight() / d;
             float iconSize = Math.min(h - 12f, 56f);
             float dotX = 7f + iconSize + 8f + 4f;
-            float dotY = h * 0.5f;
+            float dotY = h - 10f;
             int r = (int) Math.ceil(6f * d);
             invalidate((int)(dotX * d) - r, (int)(dotY * d) - r,
                     (int)(dotX * d) + r, (int)(dotY * d) + r);
@@ -144,12 +144,17 @@ public final class BubbleView extends View {
         text.setTextAlign(Paint.Align.LEFT);
         boolean aiActive = core.ai.state() != ru.antlegion.helper.ai.AiHelper.IDLE;
         long elapsed = android.os.SystemClock.uptimeMillis() - blinkStarted;
-        float pulse = aiActive ? 0.35f + 0.65f * (0.5f + 0.5f * (float)Math.sin(elapsed * Math.PI / 480.0)) : 1f;
-        int alpha = Math.max(70, Math.min(255, (int)(pulse * 255f)));
-        fill.setColor((alpha << 24) | 0x0038E66B);
+        // Во время распознавания точка плавно меняет именно цвет: серый ↔ зелёный.
+        // В покое она остаётся ровно зелёной.
+        float phase = aiActive ? 0.5f + 0.5f * (float)Math.sin(elapsed * Math.PI / 480.0) : 1f;
+        int gray = 0xFF9E9E9E, green = 0xFF38E66B;
+        int red = (int)(((gray >> 16) & 255) * (1f - phase) + ((green >> 16) & 255) * phase);
+        int grn = (int)(((gray >> 8) & 255) * (1f - phase) + ((green >> 8) & 255) * phase);
+        int blu = (int)((gray & 255) * (1f - phase) + (green & 255) * phase);
         float dotX = tx + 4f, dotY = h - 10f;
+        fill.setColor(0xFF000000 | (red << 16) | (grn << 8) | blu);
         canvas.drawCircle(dotX, dotY, 4f, fill);
-        fill.setColor((Math.min(255, alpha + 35) << 24) | 0x0038E66B);
+        fill.setColor(0xFF000000 | (red << 16) | (grn << 8) | blu);
         canvas.drawCircle(dotX, dotY, 2.2f, fill);
                 canvas.restore();
     }
