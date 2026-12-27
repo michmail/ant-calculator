@@ -37,15 +37,15 @@ public final class MahjongVision {
     /** Reads selectable board cards and cards already occupying the bottom tray. */
     public static Reading read(int[] pixels,int width,int height) {
         if(pixels==null || width<300 || height<500 || pixels.length<(long)width*height) return null;
-        int tw=Math.round(width*.135f), th=Math.round(height*.073f);
+        // Размеры откалиброваны по реальному кадру IMG_5812: плитки почти квадратные, а не вытянутые.\n        int tw=Math.round(width*.132f), th=Math.round(tw*1.045f);
         if(tw<36 || th<40) return null;
 
         // Ищем поле в более широком диапазоне: положение поля зависит от верхней панели игры.
         List<Face> board=scan(pixels,width,height,tw,th,
-            Math.round(height*.075f),Math.round(height*.80f));
+            Math.round(height*.12f),Math.round(height*.62f));
         // Лоток расположен ниже поля; не смешиваем его плитки с игровым полем.
         List<Face> tray=scan(pixels,width,height,tw,th,
-            Math.round(height*.82f),Math.round(height*.985f));
+            Math.round(height*.82f),Math.round(height*.94f));
         if(board.isEmpty() || board.size()>100 || tray.size()>7) return null;
 
         List<Face> all=new ArrayList<Face>(board);
@@ -91,7 +91,7 @@ public final class MahjongVision {
         for(int y=top;y<bottom;y+=stepY) {
             for(int x=left;x+tw<right;x+=stepX) {
                 float score=faceScore(p,w,x,y,tw,th);
-                if(score<.58f) continue;
+                if(score<.66f) continue;
                 Face f=new Face(x,y,tw,th,score,fingerprint(p,w,x,y,tw,th));
                 int duplicate=-1;
                 for(int i=candidates.size()-1;i>=0;i--) {
@@ -142,7 +142,7 @@ public final class MahjongVision {
             edgeTotal+=4;
         }
         float border=edge/(float)edgeTotal;
-        if(border<.67f) return 0f;
+        if(border<.78f) return 0f;\n        if(inside<total*.32f) return 0f;
         return .55f*(inside/(float)total)+.45f*border;
     }
 
