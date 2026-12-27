@@ -82,8 +82,8 @@ public final class TetraVision {
             this.px = px;
             this.w = w;
             this.h = h;
-            lum = new long[(w + 1) * (h + 1)];
-            block = new long[(w + 1) * (h + 1)];
+            lum = new int[(w + 1) * (h + 1)];
+            block = new int[(w + 1) * (h + 1)];
             for (int y = 0; y < h; y++) {
                 int sl = 0, sb = 0;
                 for (int x = 0; x < w; x++) {
