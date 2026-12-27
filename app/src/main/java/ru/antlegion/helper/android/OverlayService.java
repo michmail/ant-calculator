@@ -330,8 +330,11 @@ public class OverlayService extends Service {
         return Math.round((core.settings.bubbleSize + 8f) * density);
     }
 
+    /** Ширина только под иконку и индикатор, без пустого места под текст. */
     private int bubbleWidthPx() {
-        return Math.round(bubbleHeightPx() * 2.05f);
+        float hDp = bubbleHeightPx() / density;
+        float iconDp = Math.min(hDp - 12f, 56f);
+        return Math.round((iconDp + 30f) * density);
     }
 
     private void layoutBubble(boolean update) {
