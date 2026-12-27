@@ -118,7 +118,9 @@ public final class TetraPlanner {
             }
             if (beam.isEmpty()) break;
         }
-        return best == null ? null : best.first;
+        if (best == null || best.first == null) return null;
+        Move first = best.first;
+        return new Move(first.slot, first.r, first.c, best.score, first.shape, first.rot);
     }
 
     private static final class SearchNode {
@@ -165,7 +167,6 @@ public final class TetraPlanner {
         List<int[][]> variants = rotate ? TetraCore.variants(source)
             : Collections.singletonList(TetraCore.normalize(source));
         ArrayList<Placement> out = new ArrayList<Placement>();
-        int rot = 0;
         int[][] current = TetraCore.normalize(source);
         for (int[][] shape : variants) {
             int turns = rotationsTo(current, shape);
@@ -181,7 +182,6 @@ public final class TetraPlanner {
                     out.add(new Placement(lo, hi, r, c, turns, shape));
                 }
             }
-            rot++;
         }
         return out;
     }
