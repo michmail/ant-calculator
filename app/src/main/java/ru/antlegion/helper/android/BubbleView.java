@@ -34,7 +34,16 @@ public final class BubbleView extends View {
     };
     private final Runnable blink = new Runnable() {
         @Override public void run() {
-            invalidate();
+            // Перерисовываем только область индикатора, а не всю плавающую панель.
+            float d = getResources().getDisplayMetrics().density;
+            if (d <= 0f) d = 1f;
+            float h = getHeight() / d;
+            float iconSize = Math.min(h - 12f, 56f);
+            float dotX = 7f + iconSize + 9f + 4f;
+            float dotY = h - 10f;
+            int r = (int) Math.ceil(6f * d);
+            invalidate((int)(dotX * d) - r, (int)(dotY * d) - r,
+                    (int)(dotX * d) + r, (int)(dotY * d) + r);
             if (isAttachedToWindow()) handler.postDelayed(this, 480L);
         }
     };
