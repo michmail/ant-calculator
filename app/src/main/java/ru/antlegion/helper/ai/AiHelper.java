@@ -351,10 +351,8 @@ public final class AiHelper {
         if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint && unstable < 2) {
             unstable++;
             if (state_ != null && !hints.isEmpty()) {
-                // позиция изменилась — старую обводку убираем сразу, новую покажем после перепроверки
-                hints = Collections.emptyList();
-                lines = Collections.emptyList();
-                message = "";
+                // Сохраняем последние метки во время перепроверки, чтобы контуры не мигали.
+                // Новые координаты заменят их после завершения распознавания.
                 lastFrameFingerprint = Long.MIN_VALUE + 1;
             }
             candidateFrameFingerprint = fingerprint;
