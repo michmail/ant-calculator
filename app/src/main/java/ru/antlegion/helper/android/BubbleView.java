@@ -159,6 +159,7 @@ public final class BubbleView extends View {
         return true;
     }
 
+    /** Вся площадь платформы — область перетаскивания; точка статуса не является отдельной ручкой. */
     @Override public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
