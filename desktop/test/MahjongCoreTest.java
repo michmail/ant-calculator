@@ -4,6 +4,7 @@ import ru.antlegion.helper.core.MahjongCore;
 
 public final class MahjongCoreTest {
     public static void main(String[] args) {
+        adviseChecks();
         triplesClearAndSolve();
         coveredTilesBecomeAvailable();
         fullTrayDoesNotInventAMove();
@@ -49,5 +50,19 @@ public final class MahjongCoreTest {
 
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
+    }
+
+    private static void adviseChecks() {
+        java.util.List<MahjongCore.Tile> t=new java.util.ArrayList<MahjongCore.Tile>();
+        int[] types={0,1,1,2,0,0};
+        for(int i=0;i<types.length;i++) t.add(new MahjongCore.Tile(types[i],i*100,0,90,90,0));
+        float[] rv=new float[types.length];
+        MahjongCore.Advice a=MahjongCore.advise(t,java.util.Arrays.asList(1),rv,7,-1);
+        if(!a.triple || a.moves.length!=2 || t.get(a.moves[0]).type!=1) throw new AssertionError("pair from tray first");
+        a=MahjongCore.advise(t,java.util.Collections.<Integer>emptyList(),rv,7,-1);
+        if(!a.triple || a.moves.length!=3 || t.get(a.moves[0]).type!=0) throw new AssertionError("full triple");
+        a=MahjongCore.advise(t,java.util.Arrays.asList(3,3,4,4,5,2),rv,7,-1);
+        if(a.triple || a.moves.length!=0) throw new AssertionError("no blind move with one free slot");
+        System.out.println("Mahjong advise OK");
     }
 }
