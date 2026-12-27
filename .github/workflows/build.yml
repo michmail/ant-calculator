@@ -3,7 +3,7 @@ name: Сборка APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, improve-tetra-remove-cloudflare-legacy, improve-tetra-recognition-planner-v2, mivix-score-bubble, feature/mahjong-triples]
+    branches: [main, master, improve-tetra-remove-cloudflare-legacy, improve-tetra-recognition-planner-v2, mivix-score-bubble, feature/mahjong-triples, feature/mahjong-vision-v2]
 
 jobs:
   build:
@@ -23,11 +23,11 @@ jobs:
         run: |
           mkdir -p build/test-classes
           find app/src/main/java/ru/antlegion/helper/ai app/src/main/java/ru/antlegion/helper/core -name '*.java' -print > build/test-sources.txt
-          for f in desktop/test/AiHelperTest.java desktop/test/AiNewTasksTest.java desktop/test/AiRemoteTest.java desktop/test/NetCheckTest.java desktop/test/NewCoresTest.java desktop/test/TetraPlannerTest.java desktop/test/MahjongCoreTest.java; do
+          for f in desktop/test/AiHelperTest.java desktop/test/AiNewTasksTest.java desktop/test/AiRemoteTest.java desktop/test/NetCheckTest.java desktop/test/NewCoresTest.java desktop/test/TetraPlannerTest.java desktop/test/MahjongCoreTest.java desktop/test/MahjongVisionTest.java; do
             echo "$f" >> build/test-sources.txt
           done
           javac -encoding UTF-8 -d build/test-classes @build/test-sources.txt
-          for test in AiHelperTest AiNewTasksTest AiRemoteTest NetCheckTest NewCoresTest TetraPlannerTest MahjongCoreTest; do
+          for test in AiHelperTest AiNewTasksTest AiRemoteTest NetCheckTest NewCoresTest TetraPlannerTest MahjongCoreTest MahjongVisionTest; do
             echo "=== $test ==="
             java -Djava.awt.headless=true -cp build/test-classes "$test"
           done
