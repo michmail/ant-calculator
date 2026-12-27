@@ -3,7 +3,7 @@ name: Сборка APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, improve-tetra-remove-cloudflare-legacy]
+    branches: [main, master, improve-tetra-remove-cloudflare-legacy, improve-tetra-recognition-planner-v2]
 
 jobs:
   build:
