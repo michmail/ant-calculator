@@ -76,19 +76,19 @@ public final class TetraVision {
     private static final class Img {
         final int[] px;
         final int w, h;
-        final long[] lum, block;
+        final int[] lum, block;
 
         Img(int[] px, int w, int h) {
             this.px = px;
             this.w = w;
             this.h = h;
-            lum = new long[(w + 1) * (h + 1)];
-            block = new long[(w + 1) * (h + 1)];
+            lum = new int[(w + 1) * (h + 1)];
+            block = new int[(w + 1) * (h + 1)];
             for (int y = 0; y < h; y++) {
-                long sl = 0, sb = 0;
+                int sl = 0, sb = 0;
                 for (int x = 0; x < w; x++) {
                     int p = px[y * w + x];
-                    sl += luma(p);
+                    sl += luma(p) >> 1;
                     if (isBlock(p)) sb++;
                     int i = (y + 1) * (w + 1) + x + 1;
                     lum[i] = lum[i - w - 1] + sl;
@@ -98,7 +98,7 @@ public final class TetraVision {
         }
 
         /** Среднее по квадрату; часть за краем кадра не учитывается. -1 — квадрат целиком вне кадра. */
-        float mean(long[] s, float cx, float cy, float half) {
+        float mean(int[] s, float cx, float cy, float half) {
             int x0 = Math.max(0, (int) (cx - half)), x1 = Math.min(w, (int) (cx + half) + 1);
             int y0 = Math.max(0, (int) (cy - half)), y1 = Math.min(h, (int) (cy + half) + 1);
             if (x1 <= x0 || y1 <= y0) return -1;
@@ -208,7 +208,7 @@ public final class TetraVision {
         for (int i = 0; i < nd; i++) md += dark[i];
         ml /= nl;
         md /= nd;
-        if (ml - md < 8 || ml > 110 || md < 10) return 0;
+        if (ml - md < 4 || ml > 55 || md < 5) return 0;
         float thr = (ml + md) / 2, tol = (ml - md) * .9f;
         int ok = filled;
         for (int i = 0; i < nl; i++) if (light[i] > thr && light[i] < ml + tol) ok++;
@@ -230,7 +230,7 @@ public final class TetraVision {
                     float a = img.mean(img.lum, cx - ox, cy - oy, 1), b = img.mean(img.lum, cx + ox, cy + oy, 1);
                     if (mid < 0 || a < 0 || b < 0) continue;
                     all++;
-                    if (Math.min(a, b) - mid >= 2.5f) hit++;
+                    if (Math.min(a, b) - mid >= 1.25f) hit++;
                 }
             }
         }

@@ -2,36 +2,35 @@ package ru.antlegion.helper.ai;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import ru.antlegion.helper.core.TetraCore;
 
 /**
- * Планировщик «Тетрамино»: по полю 9×9 и фигурам выбирает лучший ход среди всех фигур сразу и строит
- * перетаскивание из слота фигуры в нужную клетку поля. Работает без ИИ — ИИ-движку остаётся только «прочитать»
- * поле и фигуры с картинки и передать их сюда.
+ * Локальный планировщик «Тетрамино».
+ * Ищет последовательность ходов для всех фигур из текущего лотка, а не только лучший одиночный ход.
+ * Размещения фигур и линии поля заранее переводятся в две 64-битные маски.
  */
 public final class TetraPlanner {
-    /** Где на кадре поле и слоты фигур (пиксели кадра). */
+    private static final int BEAM_WIDTH = 96;
+    private static final int CLEAR_WEIGHT = 120;
+    private static final long[][][] PLACES = places();
+    private static final long[][] LINES = lines();
+
     public static final class Geometry {
         public float boardX, boardY, boardSide;
         public final float[] slotX = new float[3], slotY = new float[3];
-        /** Насколько выше пальца игра рисует перетаскиваемую фигуру (в пикселях), 0 — фигура под пальцем. */
         public float liftY;
-        /**
-         * Можно ли поворачивать фигуры в этой игре (нажатием на фигуру). По умолчанию нет: большинство игр этого
-         * типа фигуры не поворачивают, и тогда ИИ ставит их только в показанном положении.
-         */
         public boolean rotate = false;
-
-        public float cell() {
-            return boardSide / TetraCore.SIZE;
-        }
+        public float cell() { return boardSide / TetraCore.SIZE; }
     }
 
     public static final class Move {
         public final int slot, r, c, total;
-        /** Сколько раз нажать на фигуру (поворот на 90° по часовой), прежде чем тащить. */
         public final int rot;
         public final int[][] shape;
 
@@ -45,94 +44,245 @@ public final class TetraPlanner {
         }
     }
 
-    private TetraPlanner() {
-    }
+    private TetraPlanner() {}
 
-    /**
-     * Выбирает первый ход по поиску последовательности до трёх фигур.
-     * На каждом уровне рассматриваются все легальные размещения, затем сохраняются лучшие 64 состояния.
-     * Это существенно сильнее жадного выбора одного хода, но при ограничении ширины не является доказательством глобального оптимума.
-     */
+    /** Поиск с просмотром последовательностей до трёх фигур. */
     public static Move best(int[] board, int[][][] pieces, boolean rotate) {
-        if (board == null || board.length != TetraCore.SIZE*TetraCore.SIZE || pieces == null) return null;
-        final int width = 64;
+        if (board == null || board.length != TetraCore.SIZE * TetraCore.SIZE
+            || pieces == null || pieces.length == 0 || pieces.length > 63) return null;
+
+        long lo = 0L, hi = 0L;
+        for (int i = 0; i < board.length; i++) {
+            if (board[i] == 0) continue;
+            if (i < 64) lo |= 1L << i;
+            else hi |= 1L << (i - 64);
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Placement>[] options = new List[pieces.length];
+        for (int slot = 0; slot < pieces.length; slot++) {
+            options[slot] = buildPlacements(pieces[slot], rotate);
+        }
+
         ArrayList<SearchNode> beam = new ArrayList<SearchNode>();
-        beam.add(new SearchNode(board.clone(), new boolean[pieces.length], null, 0, 0));
+        beam.add(new SearchNode(lo, hi, 0L, null, 0, 0));
         SearchNode best = null;
-        for (int depth=0; depth<pieces.length; depth++) {
+
+        for (int depth = 0; depth < pieces.length; depth++) {
             ArrayList<SearchNode> next = new ArrayList<SearchNode>();
             for (SearchNode node : beam) {
-                for (int slot=0; slot<pieces.length; slot++) {
-                    if (node.used[slot] || pieces[slot]==null || pieces[slot].length==0) continue;
-                    List<int[][]> variants = rotate ? TetraCore.variants(pieces[slot])
-                        : java.util.Collections.singletonList(TetraCore.normalize(pieces[slot]));
-                    for (int[][] shape : variants) {
-                        int h=TetraCore.height(shape), w=TetraCore.width(shape);
-                        for (int row=0; row<=TetraCore.SIZE-h; row++) {
-                            for (int col=0; col<=TetraCore.SIZE-w; col++) {
-                                if (!TetraCore.canPlace(node.board,shape,row,col)) continue;
-                                int[] state=node.board.clone();
-                                TetraCore.place(state,shape,row,col,1);
-                                int cleared=TetraCore.clearCompletedLines(state);
-                                boolean[] used=node.used.clone();
-                                used[slot]=true;
-                                int cumulative=node.cleared+cleared;
-                                Move first=node.first;
-                                if(first==null) first=new Move(slot,row,col,cleared*1000+TetraCore.heuristic(state),shape,rotationsTo(pieces[slot],shape));
-                                int score=cumulative*10+evaluate(state);
-                                SearchNode candidate=new SearchNode(state,used,first,cumulative,score);
-                                next.add(candidate);
-                                if(best==null || usedCount(candidate.used)>usedCount(best.used) || (usedCount(candidate.used)==usedCount(best.used) && candidate.depthScore>best.depthScore)) best=candidate;
-                            }
+                for (int slot = 0; slot < pieces.length; slot++) {
+                    long bit = 1L << slot;
+                    if ((node.used & bit) != 0L || options[slot].isEmpty()) continue;
+                    for (Placement p : options[slot]) {
+                        if ((node.lo & p.lo) != 0L || (node.hi & p.hi) != 0L) continue;
+
+                        long placedLo = node.lo | p.lo;
+                        long placedHi = node.hi | p.hi;
+                        Cleared cleared = clear(placedLo, placedHi);
+                        int cumulative = node.cleared + cleared.points;
+                        long used = node.used | bit;
+                        int score = cumulative * CLEAR_WEIGHT
+                            + evaluate(cleared.lo, cleared.hi)
+                            + futurePotential(cleared.lo, cleared.hi, used, options);
+
+                        Move first = node.first;
+                        if (first == null) {
+                            first = new Move(slot, p.r, p.c, score, p.shape, p.rot);
+                        }
+                        SearchNode candidate = new SearchNode(cleared.lo, cleared.hi, used, first, cumulative, score);
+                        next.add(candidate);
+
+                        if (best == null || usedCount(used) > usedCount(best.used)
+                            || (usedCount(used) == usedCount(best.used) && score > best.score)) {
+                            best = candidate;
                         }
                     }
                 }
             }
-            if(next.isEmpty()) break;
-            java.util.Collections.sort(next,new java.util.Comparator<SearchNode>() {
+
+            if (next.isEmpty()) break;
+            Collections.sort(next, new Comparator<SearchNode>() {
                 @Override public int compare(SearchNode a, SearchNode b) {
-                    return a.depthScore==b.depthScore ? 0 : (a.depthScore>b.depthScore ? -1 : 1);
+                    return a.score == b.score ? 0 : (a.score > b.score ? -1 : 1);
                 }
             });
+
             beam.clear();
-            int keep=Math.min(width,next.size());
-            java.util.HashSet<String> seen=new java.util.HashSet<String>();
-            for(int i=0;i<next.size() && beam.size()<keep;i++) {
-                SearchNode n=next.get(i);
-                String key=boardKey(n.board)+usedKey(n.used);
-                if(seen.add(key)) beam.add(n);
+            Set<StateKey> seen = new HashSet<StateKey>();
+            for (SearchNode node : next) {
+                if (seen.add(new StateKey(node.lo, node.hi, node.used))) {
+                    beam.add(node);
+                    if (beam.size() == BEAM_WIDTH) break;
+                }
             }
-            if(beam.isEmpty()) break;
+            if (beam.isEmpty()) break;
         }
-        return best==null ? null : best.first;
+        if (best == null || best.first == null) return null;
+        Move first = best.first;
+        return new Move(first.slot, first.r, first.c, best.score, first.shape, first.rot);
     }
 
     private static final class SearchNode {
-        final int[] board; final boolean[] used; final Move first; final int cleared, depthScore;
-        SearchNode(int[] b,boolean[] u,Move f,int c,int s){board=b;used=u;first=f;cleared=c;depthScore=s;}
+        final long lo, hi, used;
+        final Move first;
+        final int cleared, score;
+        SearchNode(long lo, long hi, long used, Move first, int cleared, int score) {
+            this.lo = lo; this.hi = hi; this.used = used;
+            this.first = first; this.cleared = cleared; this.score = score;
+        }
     }
 
-    private static int usedCount(boolean[] used) {
-        int n=0;
-        for (boolean v : used) if (v) n++;
-        return n;
+    private static final class StateKey {
+        final long lo, hi, used;
+        StateKey(long lo, long hi, long used) { this.lo = lo; this.hi = hi; this.used = used; }
+        @Override public int hashCode() {
+            long x = lo * 0x9E3779B97F4A7C15L ^ Long.rotateLeft(hi, 23) ^ Long.rotateLeft(used, 41);
+            return (int) (x ^ (x >>> 32));
+        }
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof StateKey)) return false;
+            StateKey k = (StateKey) other;
+            return lo == k.lo && hi == k.hi && used == k.used;
+        }
     }
 
-    private static String boardKey(int[] b) {
-        StringBuilder s=new StringBuilder(b.length);
-        for(int v:b)s.append(v==0?'0':'1');
-        return s.toString();
+    private static final class Placement {
+        final long lo, hi;
+        final int r, c, rot;
+        final int[][] shape;
+        Placement(long lo, long hi, int r, int c, int rot, int[][] shape) {
+            this.lo = lo; this.hi = hi; this.r = r; this.c = c; this.rot = rot; this.shape = shape;
+        }
     }
 
-    private static String usedKey(boolean[] used) {
-        StringBuilder s=new StringBuilder(used.length);
-        for(boolean v:used)s.append(v?'1':'0');
-        return s.toString();
+    private static final class Cleared {
+        final long lo, hi;
+        final int points;
+        Cleared(long lo, long hi, int points) { this.lo = lo; this.hi = hi; this.points = points; }
+    }
+
+    private static List<Placement> buildPlacements(int[][] source, boolean rotate) {
+        if (source == null || source.length == 0) return Collections.emptyList();
+        List<int[][]> variants = rotate ? TetraCore.variants(source)
+            : Collections.singletonList(TetraCore.normalize(source));
+        ArrayList<Placement> out = new ArrayList<Placement>();
+        int[][] current = TetraCore.normalize(source);
+        for (int[][] shape : variants) {
+            int turns = rotationsTo(current, shape);
+            int h = TetraCore.height(shape), w = TetraCore.width(shape);
+            for (int r = 0; r <= TetraCore.SIZE - h; r++) {
+                for (int c = 0; c <= TetraCore.SIZE - w; c++) {
+                    long lo = 0L, hi = 0L;
+                    for (int[] cell : shape) {
+                        int index = (r + cell[0]) * TetraCore.SIZE + c + cell[1];
+                        if (index < 64) lo |= 1L << index;
+                        else hi |= 1L << (index - 64);
+                    }
+                    out.add(new Placement(lo, hi, r, c, turns, shape));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static int usedCount(long used) {
+        return Long.bitCount(used);
+    }
+
+    /** Строки, столбцы и квадраты 3×3; пересекающиеся линии очищаются одним действием. */
+    private static long[][] lines() {
+        long[][] out = new long[27][2];
+        int n = 0;
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) addCell(out[n], r * 9 + c);
+            n++;
+        }
+        for (int c = 0; c < 9; c++) {
+            for (int r = 0; r < 9; r++) addCell(out[n], r * 9 + c);
+            n++;
+        }
+        for (int br = 0; br < 9; br += 3) {
+            for (int bc = 0; bc < 9; bc += 3) {
+                for (int r = br; r < br + 3; r++)
+                    for (int c = bc; c < bc + 3; c++) addCell(out[n], r * 9 + c);
+                n++;
+            }
+        }
+        return out;
+    }
+
+    private static void addCell(long[] mask, int index) {
+        if (index < 64) mask[0] |= 1L << index;
+        else mask[1] |= 1L << (index - 64);
+    }
+
+    private static Cleared clear(long lo, long hi) {
+        long clearLo = 0L, clearHi = 0L;
+        int count = 0;
+        for (long[] line : LINES) {
+            if ((lo & line[0]) == line[0] && (hi & line[1]) == line[1]) {
+                clearLo |= line[0];
+                clearHi |= line[1];
+                count++;
+            }
+        }
+        return count == 0 ? new Cleared(lo, hi, 0)
+            : new Cleared(lo & ~clearLo, hi & ~clearHi, count * 9);
+    }
+
+    /** Оценка свободного пространства, потенциальных линий и возможности поставить известные фигуры. */
+    private static int evaluate(long lo, long hi) {
+        int occupied = Long.bitCount(lo) + Long.bitCount(hi);
+        int empty = 81 - occupied;
+        int edges = 0, isolated = 0, narrow = 0;
+        for (int i = 0; i < 81; i++) {
+            if (isSet(lo, hi, i)) continue;
+            int r = i / 9, c = i % 9, neighbours = 0;
+            if (r == 0 || isSet(lo, hi, i - 9)) edges++; else neighbours++;
+            if (r == 8 || isSet(lo, hi, i + 9)) edges++; else neighbours++;
+            if (c == 0 || isSet(lo, hi, i - 1)) edges++; else neighbours++;
+            if (c == 8 || isSet(lo, hi, i + 1)) edges++; else neighbours++;
+            if (neighbours == 0) isolated++;
+            else if (neighbours == 1) narrow++;
+        }
+
+        int nearLines = 0;
+        for (long[] line : LINES) {
+            int filled = Long.bitCount(lo & line[0]) + Long.bitCount(hi & line[1]);
+            if (filled == 8) nearLines += 10;
+            else if (filled == 7) nearLines += 3;
+        }
+
+        int mobility = 0;
+        for (long[][] shape : PLACES) {
+            int fits = 0;
+            for (long[] place : shape) {
+                if ((place[0] & lo) == 0L && (place[1] & hi) == 0L && ++fits == 6) break;
+            }
+            mobility += fits == 0 ? -45 : fits * 3;
+        }
+        return empty * 8 + mobility + nearLines - edges * 12 - isolated * 32 - narrow * 4;
+    }
+
+    private static int futurePotential(long lo, long hi, long used, List<Placement>[] options) {
+        int score = 0;
+        for (int slot = 0; slot < options.length; slot++) {
+            if ((used & (1L << slot)) != 0L || options[slot].isEmpty()) continue;
+            int fits = 0;
+            for (Placement p : options[slot]) {
+                if ((p.lo & lo) == 0L && (p.hi & hi) == 0L && ++fits == 8) break;
+            }
+            score += fits == 0 ? -120 : fits * 10;
+        }
+        return score;
+    }
+
+    private static boolean isSet(long lo, long hi, int index) {
+        return index < 64 ? (lo & (1L << index)) != 0L : (hi & (1L << (index - 64))) != 0L;
     }
 
     /** Все положения каждой из фигур игры на поле в виде битовых масок (81 клетка = два long). */
-    private static final long[][][] PLACES = places();
-
     private static long[][][] places() {
         long[][][] all = new long[TetraCore.SHAPES.length][][];
         for (int s = 0; s < all.length; s++) {
@@ -140,12 +290,9 @@ public final class TetraPlanner {
             ArrayList<long[]> list = new ArrayList<long[]>();
             for (int r = 0; r <= TetraCore.SIZE - TetraCore.height(shape); r++) {
                 for (int c = 0; c <= TetraCore.SIZE - TetraCore.width(shape); c++) {
-                    long[] m = new long[2];
-                    for (int[] p : shape) {
-                        int i = (r + p[0]) * TetraCore.SIZE + c + p[1];
-                        m[i / 64] |= 1L << (i % 64);
-                    }
-                    list.add(m);
+                    long[] mask = new long[2];
+                    for (int[] p : shape) addCell(mask, (r + p[0]) * TetraCore.SIZE + c + p[1]);
+                    list.add(mask);
                 }
             }
             all[s] = list.toArray(new long[0][]);
@@ -153,75 +300,42 @@ public final class TetraPlanner {
         return all;
     }
 
-    /**
-     * Насколько удобным осталось поле. Главное — чтобы любая из будущих фигур имела куда встать;
-     * затем — побольше свободных клеток и поменьше рваных краёв и дыр.
-     */
-    private static int evaluate(int[] b) {
-        long lo = 0, hi = 0;
-        int empty = 0, edges = 0;
-        for (int i = 0; i < b.length; i++) {
-            if (b[i] != 0) {
-                if (i < 64) lo |= 1L << i;
-                else hi |= 1L << (i - 64);
-                continue;
-            }
-            empty++;
-            int r = i / TetraCore.SIZE, c = i % TetraCore.SIZE;
-            if (r == 0 || b[i - TetraCore.SIZE] != 0) edges++;
-            if (r == TetraCore.SIZE - 1 || b[i + TetraCore.SIZE] != 0) edges++;
-            if (c == 0 || b[i - 1] != 0) edges++;
-            if (c == TetraCore.SIZE - 1 || b[i + 1] != 0) edges++;
-        }
-        int mobility = 0;
-        for (long[][] shape : PLACES) {
-            int n = 0;
-            for (long[] m : shape) {
-                if ((m[0] & lo) == 0 && (m[1] & hi) == 0 && ++n == 6) break;
-            }
-            // фигура, которой некуда встать, — это будущий проигрыш
-            mobility += n == 0 ? -60 : n * 4;
-        }
-        return mobility + empty * 12 - edges * 24;
-    }
-
     /** Поворот фигуры на 90° по часовой (клетки {строка, столбец}), результат нормализован. */
     public static int[][] rotateCw(int[][] shape) {
         int[][] n = TetraCore.normalize(shape);
         int h = TetraCore.height(n);
-        int[][] o = new int[n.length][2];
+        int[][] out = new int[n.length][2];
         for (int i = 0; i < n.length; i++) {
-            o[i][0] = n[i][1];
-            o[i][1] = h - 1 - n[i][0];
+            out[i][0] = n[i][1];
+            out[i][1] = h - 1 - n[i][0];
         }
-        return TetraCore.normalize(o);
+        return TetraCore.normalize(out);
     }
 
     public static boolean sameShape(int[][] a, int[][] b) {
-        if (a.length != b.length) return false;
-        int[][] x = TetraCore.normalize(a), y = TetraCore.normalize(b);
-        return keys(x).equals(keys(y));
+        if (a == null || b == null || a.length != b.length) return false;
+        return Arrays.equals(flatten(TetraCore.normalize(a)), flatten(TetraCore.normalize(b)));
     }
 
-    private static List<String> keys(int[][] s) {
-        ArrayList<String> k = new ArrayList<String>();
-        for (int[] p : s) k.add(String.format("%02d,%02d", p[0], p[1]));
-        String[] arr = k.toArray(new String[0]);
-        Arrays.sort(arr);
-        return Arrays.asList(arr);
+    private static int[] flatten(int[][] shape) {
+        int[] out = new int[shape.length * 2];
+        for (int i = 0; i < shape.length; i++) {
+            out[i * 2] = shape[i][0];
+            out[i * 2 + 1] = shape[i][1];
+        }
+        return out;
     }
 
     /** Сколько поворотов по часовой нужно, чтобы показанная фигура стала целевой (0..3). */
     static int rotationsTo(int[][] shown, int[][] target) {
-        int[][] cur = TetraCore.normalize(shown);
+        int[][] current = TetraCore.normalize(shown);
         for (int k = 0; k < 4; k++) {
-            if (sameShape(cur, target)) return k;
-            cur = rotateCw(cur);
+            if (sameShape(current, target)) return k;
+            current = rotateCw(current);
         }
         return 0;
     }
 
-    /** Центр клетки поля (кадр). */
     public static float cellCx(Geometry g, int c) {
         return g.boardX + (c + 0.5f) * g.cell();
     }
@@ -230,28 +344,27 @@ public final class TetraPlanner {
         return g.boardY + (r + 0.5f) * g.cell();
     }
 
-    /**
-     * Перетаскивание: палец берёт фигуру за центр её рамки и несёт в центр рамки на выбранном месте.
-     * Если игра поднимает фигуру над пальцем (liftY), палец ставим ниже на эту величину.
-     */
+    /** Перетаскивание: палец берёт фигуру за центр её рамки и несёт в центр рамки на выбранном месте. */
     public static AiAction toAction(Move m, Geometry g) {
         int h = TetraCore.height(m.shape), w = TetraCore.width(m.shape);
         float tx = g.boardX + (m.c + w / 2f) * g.cell();
         float ty = g.boardY + (m.r + h / 2f) * g.cell() + g.liftY;
         int slot = Math.max(0, Math.min(2, m.slot));
-        AiAction a = AiAction.swipe(g.slotX[slot], g.slotY[slot], tx, ty, 450,
+        AiAction action = AiAction.swipe(g.slotX[slot], g.slotY[slot], tx, ty, 450,
             "фигура " + (m.slot + 1) + " на строку " + (m.r + 1) + ", столбец " + (m.c + 1));
-        a.cells = new float[m.shape.length][];
+        action.cells = new float[m.shape.length][];
         for (int i = 0; i < m.shape.length; i++) {
-            a.cells[i] = new float[] {g.boardX + (m.c + m.shape[i][1]) * g.cell(), g.boardY + (m.r + m.shape[i][0]) * g.cell(), g.cell()};
+            action.cells[i] = new float[] {
+                g.boardX + (m.c + m.shape[i][1]) * g.cell(),
+                g.boardY + (m.r + m.shape[i][0]) * g.cell(), g.cell()
+            };
         }
-        // блоки в лотке идут с шагом ~0.555 клетки поля
-        float sw = (w * .555f + .15f) * g.cell(), sh = (h * .555f + .15f) * g.cell();
-        a.source = new float[] {g.slotX[slot] - sw / 2, g.slotY[slot] - sh / 2, sw, sh};
-        return a;
+        float sw = (w * .555f + .15f) * g.cell();
+        float sh = (h * .555f + .15f) * g.cell();
+        action.source = new float[] {g.slotX[slot] - sw / 2, g.slotY[slot] - sh / 2, sw, sh};
+        return action;
     }
 
-    /** Действия на ход: нажатия-повороты (если нужны) и перетаскивание. Пустой список — хода нет. */
     public static List<AiAction> toActions(Move m, Geometry g) {
         ArrayList<AiAction> out = new ArrayList<AiAction>();
         int slot = Math.max(0, Math.min(2, m.slot));
@@ -263,9 +376,8 @@ public final class TetraPlanner {
         return out;
     }
 
-    /** Поле целиком в одном проходе: лучший ход и его действия (пустой список — хода нет). */
     public static List<AiAction> plan(int[] board, int[][][] pieces, Geometry g) {
-        Move m = best(board, pieces, g.rotate);
-        return m == null ? new ArrayList<AiAction>() : toActions(m, g);
+        Move move = best(board, pieces, g.rotate);
+        return move == null ? new ArrayList<AiAction>() : toActions(move, g);
     }
 }
