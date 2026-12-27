@@ -34,7 +34,7 @@ public final class BubbleView extends View {
     };
     private final Runnable blink = new Runnable() {
         @Override public void run() {
-            if (!isAttachedToWindow() || core.ai.state() == ru.antlegion.helper.ai.AiHelper.IDLE) return;
+            if (!isAttachedToWindow() || !core.ai.busy()) return;
             // Перерисовываем только область зелёной точки, не всю плавающую панель.
             float d = getResources().getDisplayMetrics().density;
             if (d <= 0f) d = 1f;
@@ -85,7 +85,7 @@ public final class BubbleView extends View {
     /** Мигает только во время активной подсказки/решателя; после очистки точка горит ровно. */
     private void syncBlink() {
         handler.removeCallbacks(blink);
-        if (isAttachedToWindow() && core.ai.state() != ru.antlegion.helper.ai.AiHelper.IDLE) {
+        if (isAttachedToWindow() && core.ai.busy()) {
             blinkStarted = android.os.SystemClock.uptimeMillis();
             handler.post(blink);
         }
@@ -142,7 +142,7 @@ public final class BubbleView extends View {
 
         float tx = ix + iconSize + 8f;
         text.setTextAlign(Paint.Align.LEFT);
-        boolean aiActive = core.ai.state() != ru.antlegion.helper.ai.AiHelper.IDLE;
+        boolean aiActive = core.ai.busy();
         long elapsed = android.os.SystemClock.uptimeMillis() - blinkStarted;
         // Во время распознавания точка плавно меняет именно цвет: серый ↔ зелёный.
         // В покое она остаётся ровно зелёной.
