@@ -93,8 +93,8 @@ public final class MahjongCore {
                     int slot = findType(tray, tiles.get(i).type);
                     if (slot < 0) slot = firstEmpty(tray);
                     if (slot < 0) continue;
-                    tray[slot]++;
-                    if (tray[slot] == 3) tray[slot] = 0;
+                    int count = tray[slot] == 0 ? 0 : count(tray[slot]);
+                    tray[slot] = count == 2 ? 0 : encode(tiles.get(i).type, count + 1);
 
                     BitSet left = (BitSet) s.left.clone();
                     left.clear(i);
@@ -126,8 +126,9 @@ public final class MahjongCore {
 
     private static double score(BitSet left, int[] tray, List<Tile> tiles) {
         int occupied = 0, pairs = 0, singles = 0;
-        for (int n : tray) {
-            if (n > 0) occupied++;
+        for (int value : tray) {
+            if (value != 0) occupied++;
+            int n = count(value);
             if (n == 2) pairs++;
             if (n == 1) singles++;
         }
@@ -150,13 +151,10 @@ public final class MahjongCore {
     }
 
     private static int findType(int[] tray, int type) {
-        for (int i = 0; i < tray.length; i++) if (tray[i] > 0 && trayType(tray, i, type)) return i;
+        for (int i = 0; i < tray.length; i++) if (tray[i] != 0 && type(tray[i]) == type) return i;
         return -1;
     }
 
-    // The tray stores counts only; a parallel type map is required to distinguish groups.
-    // The current search state uses encoded type/count pairs below instead.
-    private static boolean trayType(int[] tray, int slot, int type) { return tray[slot] == encode(type, tray[slot]); }
     private static int encode(int type, int count) { return (type + 1) * 4 + count; }
     private static int count(int value) { return value & 3; }
     private static int type(int value) { return (value >>> 2) - 1; }
