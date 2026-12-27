@@ -3,7 +3,7 @@ import ru.antlegion.helper.ai.MahjongVision;
 
 public final class MahjongVisionTest {
     public static void main(String[] args) {
-        int w=828,h=1792,tw=Math.round(w*.135f),th=Math.round(h*.073f);
+        int w=828,h=1792,tw=Math.round(w*.132f),th=Math.round(tw*1.045f);
         int[] p=new int[w*h];
         java.util.Arrays.fill(p,0xff3d5634);
         int[][] pos={{350,270},{180,450},{350,450},{520,450},{70,630},{240,630},{410,630},{580,630},{350,810}};
