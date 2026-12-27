@@ -55,21 +55,20 @@ final class SiteScreenReader {
 
     /** Локальное чтение тройного Mahjong: только уверенно найденная плитка получает подсказку. */
     static AiDecision mahjong(Bitmap image) {
-        if (image == null) return AiDecision.waitAndLook("Mahjong: ожидаю кадр игры.");
+        if (image == null) return AiDecision.waitAndLook("Маджонг: ожидаю кадр игры.");
         int w=image.getWidth(), h=image.getHeight();
         int[] pixels=new int[w*h];
         image.getPixels(pixels,0,w,0,0,w,h);
         MahjongVision.Reading reading=MahjongVision.read(pixels,w,h);
-        if (reading==null) return AiDecision.waitAndLook("Mahjong: не удалось уверенно выделить плитки и рисунки. Покажите игровое поле целиком без анимации.");
-        MahjongCore.Plan plan=MahjongCore.plan(reading.tiles,7);
+        if (reading==null) return AiDecision.waitAndLook("Маджонг: не удалось выделить светлые плитки. Покажите поле целиком без анимации.");
+        MahjongCore.Plan plan=MahjongCore.plan(reading.tiles,reading.trayTypes,7);
         if (plan.firstMove<0 || reading.tiles.size()<=plan.firstMove) {
-            return AiDecision.waitAndLook("Mahjong: раскладка найдена ("+reading.tiles.size()+" плиток), но безопасный ход не подтверждён.");
+            return AiDecision.waitAndLook("Маджонг: найдено плиток "+reading.tiles.size()+", в лотке "+reading.trayTypes.size()+". Безопасный ход не подтверждён.");
         }
         MahjongCore.Tile tile=reading.tiles.get(plan.firstMove);
         AiAction action=AiAction.tap(tile.x+tile.w/2f,tile.y+tile.h/2f,
-            "Mahjong: выбрать плитку для сборки троек");
-        String state=plan.solved ? "найдена последовательность очистки" : "подобран безопасный первый ход";
-        return AiDecision.act("Mahjong: "+reading.tiles.size()+" плиток распознано; "+state+".",action);
+            "Маджонг: выбрать плитку для сборки троек");
+        return AiDecision.act("Маджонг: распознано плиток "+reading.tiles.size()+", в лотке "+reading.trayTypes.size()+". Выбран безопасный ход.",action);
     }
 
     private static String unitName(String id) {

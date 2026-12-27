@@ -7,150 +7,142 @@ import java.util.List;
 import ru.antlegion.helper.core.MahjongCore;
 
 /**
- * Conservative local reader for the triple-match Mahjong layout.
- * It detects repeated light tile faces and compares their artwork using normalized
- * color-cell fingerprints. Ambiguous or incomplete boards are rejected.
+ * Dedicated reader for the triple-match fruit/food Mahjong board.
+ * Detects the bright selectable cards on the board and the already selected
+ * cards in the seven-slot tray. Covered dark cards are intentionally ignored:
+ * the board is re-read after every move when a new card becomes exposed.
  */
 public final class MahjongVision {
     private MahjongVision() {}
 
     public static final class Reading {
         public final List<MahjongCore.Tile> tiles;
-        public final int[] typeByTile;
+        public final List<Integer> trayTypes;
         public final int width, height;
         public final float confidence;
-        private Reading(List<MahjongCore.Tile> tiles, int[] types, int w, int h, float confidence) {
-            this.tiles = tiles; this.typeByTile = types;
-            this.width = w; this.height = h; this.confidence = confidence;
+        private Reading(List<MahjongCore.Tile> tiles, List<Integer> tray, int w, int h, float confidence) {
+            this.tiles=tiles; this.trayTypes=tray; this.width=w; this.height=h; this.confidence=confidence;
         }
     }
 
     private static final class Face {
-        int x, y, w, h, layer, type;
+        int x,y,w,h,type;
         float score;
-        float[] fingerprint;
-        Face(int x, int y, int w, int h, float score, float[] fp) {
-            this.x=x; this.y=y; this.w=w; this.h=h; this.score=score; this.fingerprint=fp;
+        float[] fp;
+        Face(int x,int y,int w,int h,float score,float[] fp) {
+            this.x=x; this.y=y; this.w=w; this.h=h; this.score=score; this.fp=fp;
         }
     }
 
-    /** Returns null unless a sufficiently clear board-like collection of tiles is visible. */
-    public static Reading read(int[] pixels, int width, int height) {
-        if (pixels == null || width < 300 || height < 500 || pixels.length < width * height) return null;
-        int tileW = Math.round(width * .132f);
-        int tileH = Math.round(height * .067f);
-        if (tileW < 35 || tileH < 35) return null;
-        int left = Math.round(width * .025f), right = Math.round(width * .975f);
-        int top = Math.round(height * .145f), bottom = Math.round(height * .56f);
-        int sx = Math.max(3, tileW / 16), sy = Math.max(3, tileH / 14);
-        List<Face> found = new ArrayList<Face>();
-        for (int y=top; y+tileH<bottom; y+=sy) {
-            for (int x=left; x+tileW<right; x+=sx) {
-                float score = faceScore(pixels,width,height,x,y,tileW,tileH);
-                if (score < .69f) continue;
-                float[] fp = fingerprint(pixels,width,x,y,tileW,tileH);
-                Face candidate = new Face(x,y,tileW,tileH,score,fp);
-                boolean duplicate=false;
-                for (Face old:found) {
-                    if (iou(candidate,old) > .48f) {
-                        if (candidate.score > old.score) {
-                            found.remove(old);
-                            break;
-                        }
-                        duplicate=true;
-                        break;
-                    }
-                }
-                if (!duplicate) found.add(candidate);
+    /** Reads selectable board cards and cards already occupying the bottom tray. */
+    public static Reading read(int[] pixels,int width,int height) {
+        if(pixels==null || width<300 || height<500 || pixels.length<(long)width*height) return null;
+        int tw=Math.round(width*.135f), th=Math.round(height*.073f);
+        if(tw<36 || th<40) return null;
+
+        List<Face> board=scan(pixels,width,height,tw,th,
+            Math.round(height*.135f),Math.round(height*.575f));
+        List<Face> tray=scan(pixels,width,height,tw,th,
+            Math.round(height*.855f),Math.round(height*.965f));
+        if(board.isEmpty() || board.size()>100 || tray.size()>7) return null;
+
+        List<Face> all=new ArrayList<Face>(board);
+        all.addAll(tray);
+        Collections.sort(all,new Comparator<Face>() {
+            @Override public int compare(Face a,Face b) {
+                if(a.y!=b.y) return a.y-b.y;
+                return a.x-b.x;
             }
-        }
-        if (found.size() < 9 || found.size() > 160) return null;
-        Collections.sort(found,new Comparator<Face>() {
-            @Override public int compare(Face a, Face b) { return Float.compare(b.score,a.score); }
         });
-        // Keep only candidates with a distinct center; overlapping scans of the same tile are suppressed.
-        List<Face> faces = new ArrayList<Face>();
-        for (Face f:found) {
-            boolean near=false;
-            for (Face a:faces) if (Math.abs(f.x-a.x)<tileW*.42f && Math.abs(f.y-a.y)<tileH*.42f) { near=true; break; }
-            if (!near) faces.add(f);
-        }
-        if (faces.size() < 9 || faces.size() > 100) return null;
 
-        // A face whose center is hidden by another detected face belongs to a lower layer.
-        int maxCovered=0;
-        int[] covered=new int[faces.size()];
-        for (int i=0;i<faces.size();i++) {
-            Face a=faces.get(i);
-            for (int j=0;j<faces.size();j++) if (i!=j) {
-                Face b=faces.get(j);
-                if (a.x+a.w*.5f > b.x+2 && a.x+a.w*.5f < b.x+b.w-2
-                    && a.y+a.h*.5f > b.y+2 && a.y+a.h*.5f < b.y+b.h-2) covered[i]++;
-            }
-            maxCovered=Math.max(maxCovered,covered[i]);
-        }
-        for (int i=0;i<faces.size();i++) faces.get(i).layer=maxCovered-covered[i];
-
-        // Assign identity by nearest visual fingerprint. Reject weakly separated identities.
-        List<float[]> prototypes = new ArrayList<float[]>();
-        for (Face f:faces) {
+        List<float[]> prototypes=new ArrayList<float[]>();
+        for(Face f:all) {
             int best=-1; float distance=Float.MAX_VALUE;
-            for (int i=0;i<prototypes.size();i++) {
-                float d=distance(f.fingerprint,prototypes.get(i));
-                if (d<distance) { distance=d; best=i; }
+            for(int i=0;i<prototypes.size();i++) {
+                float d=distance(f.fp,prototypes.get(i));
+                if(d<distance) { distance=d; best=i; }
             }
-            if (best<0 || distance>.105f) {
+            if(best<0 || distance>.075f) {
                 f.type=prototypes.size();
-                prototypes.add(f.fingerprint);
-            } else {
-                f.type=best;
-            }
+                prototypes.add(f.fp);
+            } else f.type=best;
         }
-        int[] counts=new int[prototypes.size()];
-        for (Face f:faces) counts[f.type]++;
-        // Triple-match boards should contain complete sets; unknown singletons make the plan unsafe.
-        int complete=0, singleton=0;
-        for (int n:counts) { if (n>=3) complete+=n; else singleton+=n; }
-        if (complete < 9 || singleton > 2) return null;
 
         List<MahjongCore.Tile> tiles=new ArrayList<MahjongCore.Tile>();
-        int[] types=new int[faces.size()];
+        List<Integer> trayTypes=new ArrayList<Integer>();
         float quality=0;
-        for (int i=0;i<faces.size();i++) {
-            Face f=faces.get(i);
-            types[i]=f.type;
-            tiles.add(new MahjongCore.Tile(f.type,f.x,f.y,f.w,f.h,f.layer));
+        for(Face f:board) {
+            tiles.add(new MahjongCore.Tile(f.type,f.x,f.y,f.w,f.h,0));
             quality+=f.score;
         }
-        return new Reading(tiles,types,width,height,quality/faces.size());
+        for(Face f:tray) trayTypes.add(f.type);
+        if(tiles.isEmpty()) return null;
+        return new Reading(tiles,trayTypes,width,height,quality/board.size());
     }
 
-    private static float faceScore(int[] p,int w,int h,int x,int y,int tw,int th) {
-        if (x<0||y<0||x+tw>=w||y+th>=h) return 0;
-        int bright=0, samples=0, border=0, borderSamples=0;
-        // White card frame and a light face; artwork itself may have any colors.
-        for (int yy=0;yy<5;yy++) for (int xx=0;xx<5;xx++) {
-            int px=x+tw*xx/4, py=y+th*yy/4;
+    private static List<Face> scan(int[] p,int w,int h,int tw,int th,int top,int bottom) {
+        List<Face> candidates=new ArrayList<Face>();
+        int stepX=Math.max(3,tw/14), stepY=Math.max(3,th/14);
+        int left=Math.round(w*.02f), right=Math.round(w*.98f);
+        top=Math.max(0,top); bottom=Math.min(h-th-1,bottom);
+        for(int y=top;y<bottom;y+=stepY) {
+            for(int x=left;x+tw<right;x+=stepX) {
+                float score=faceScore(p,w,x,y,tw,th);
+                if(score<.31f) continue;
+                Face f=new Face(x,y,tw,th,score,fingerprint(p,w,x,y,tw,th));
+                int duplicate=-1;
+                for(int i=0;i<candidates.size();i++) {
+                    if(iou(f,candidates.get(i))>.52f) { duplicate=i; break; }
+                }
+                if(duplicate<0) candidates.add(f);
+                else if(score>candidates.get(duplicate).score) candidates.set(duplicate,f);
+            }
+        }
+        Collections.sort(candidates,new Comparator<Face>() {
+            @Override public int compare(Face a,Face b) { return Float.compare(b.score,a.score); }
+        });
+        List<Face> result=new ArrayList<Face>();
+        for(Face f:candidates) {
+            boolean near=false;
+            for(Face a:result) {
+                if(Math.abs(f.x-a.x)<tw*.48f && Math.abs(f.y-a.y)<th*.48f) { near=true; break; }
+            }
+            if(!near) result.add(f);
+        }
+        Collections.sort(result,new Comparator<Face>() {
+            @Override public int compare(Face a,Face b) {
+                if(a.y!=b.y) return a.y-b.y;
+                return a.x-b.x;
+            }
+        });
+        return result;
+    }
+
+    /** White card interior is mostly bright and nearly neutral; artwork is allowed any color. */
+    private static float faceScore(int[] p,int w,int x,int y,int tw,int th) {
+        int good=0,total=0;
+        for(int gy=0;gy<7;gy++) for(int gx=0;gx<7;gx++) {
+            int px=x+Math.round(tw*(.10f+gx*.133f));
+            int py=y+Math.round(th*(.09f+gy*.137f));
             int c=p[py*w+px];
-            if (luma(c)>188) bright++;
-            samples++;
+            int r=(c>>16)&255,g=(c>>8)&255,b=c&255;
+            int max=Math.max(r,Math.max(g,b)), min=Math.min(r,Math.min(g,b));
+            if(luma(c)>172 && max-min<82) good++;
+            total++;
         }
-        for (int k=0;k<12;k++) {
-            int xx=x+tw*k/11, yy=y+th*k/11;
-            int[] q={p[(y+2)*w+xx],p[(y+th-3)*w+xx],p[yy*w+x+2],p[yy*w+x+tw-3]};
-            for (int c:q) { if(luma(c)>195) border++; borderSamples++; }
-        }
-        float face=bright/(float)samples, edge=border/(float)borderSamples;
-        return .45f*face+.55f*edge;
+        return good/(float)total;
     }
 
+    /** Central 60% of the picture, sampled as a 6x6 RGB grid to distinguish artwork. */
     private static float[] fingerprint(int[] p,int w,int x,int y,int tw,int th) {
-        float[] out=new float[48];
+        float[] out=new float[108];
         int n=0;
-        for(int gy=0;gy<4;gy++) for(int gx=0;gx<4;gx++) {
+        for(int gy=0;gy<6;gy++) for(int gx=0;gx<6;gx++) {
             long r=0,g=0,b=0; int count=0;
-            int x0=x+tw*(gx*2+1)/10, x1=x+tw*(gx*2+2)/10;
-            int y0=y+th*(gy*2+1)/10, y1=y+th*(gy*2+2)/10;
+            int x0=x+Math.round(tw*(.20f+gx*.10f));
+            int x1=x+Math.round(tw*(.20f+(gx+1)*.10f));
+            int y0=y+Math.round(th*(.20f+gy*.10f));
+            int y1=y+Math.round(th*(.20f+(gy+1)*.10f));
             for(int yy=y0;yy<y1;yy+=2) for(int xx=x0;xx<x1;xx+=2) {
                 int c=p[yy*w+xx]; r+=(c>>16)&255; g+=(c>>8)&255; b+=c&255; count++;
             }

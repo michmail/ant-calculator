@@ -66,7 +66,13 @@ public final class MahjongCore {
 
     /** Find a safe sequence using a bounded beam search; never assumes unknown tile identities. */
     public static Plan plan(List<Tile> tiles, int trayCapacity) {
-        if (tiles == null || tiles.isEmpty() || trayCapacity < 3 || trayCapacity > 12 || tiles.size() > 160) {
+        return plan(tiles, Collections.<Integer>emptyList(), trayCapacity);
+    }
+
+    /** Plan using the types already occupying the player's tray. */
+    public static Plan plan(List<Tile> tiles, List<Integer> initialTray, int trayCapacity) {
+        if (tiles == null || tiles.isEmpty() || initialTray == null || initialTray.size() > trayCapacity
+            || trayCapacity < 3 || trayCapacity > 12 || tiles.size() > 160) {
             return new Plan(-1, 0, false, 0);
         }
         for (Tile t : tiles) {
@@ -75,8 +81,17 @@ public final class MahjongCore {
 
         BitSet initial = new BitSet(tiles.size());
         initial.set(0, tiles.size());
+        int[] trayStart = new int[trayCapacity];
+        for (Integer type : initialTray) {
+            if (type == null || type.intValue() < 0) return new Plan(-1, 0, false, 0);
+            int slot = findType(trayStart, type.intValue());
+            if (slot < 0) slot = firstEmpty(trayStart);
+            if (slot < 0) return new Plan(-1, 0, false, 0);
+            int count = trayStart[slot] == 0 ? 0 : count(trayStart[slot]);
+            trayStart[slot] = count == 2 ? 0 : encode(type.intValue(), count + 1);
+        }
         List<State> beam = new ArrayList<State>();
-        beam.add(new State(initial, new int[trayCapacity], new int[0], 0));
+        beam.add(new State(initial, trayStart, new int[0], 0));
         int expanded = 0;
         State best = beam.get(0);
 

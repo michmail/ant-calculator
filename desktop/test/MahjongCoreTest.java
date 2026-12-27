@@ -7,6 +7,7 @@ public final class MahjongCoreTest {
         triplesClearAndSolve();
         coveredTilesBecomeAvailable();
         fullTrayDoesNotInventAMove();
+        existingTrayPairIsCounted();
         System.out.println("MahjongCoreTest OK");
     }
 
@@ -34,6 +35,16 @@ public final class MahjongCoreTest {
         for (int i = 0; i < 4; i++) tiles.add(new MahjongCore.Tile(i, i * 30, 0, 20, 20, 0));
         MahjongCore.Plan p = MahjongCore.plan(tiles, 3);
         check(!p.solved, "four unique tiles cannot be cleared with a three-slot tray");
+    }
+
+    private static void existingTrayPairIsCounted() {
+        List<MahjongCore.Tile> tiles = new ArrayList<MahjongCore.Tile>();
+        tiles.add(new MahjongCore.Tile(7, 0, 0, 20, 20, 0));
+        List<Integer> tray = new ArrayList<Integer>();
+        tray.add(7); tray.add(7);
+        MahjongCore.Plan p = MahjongCore.plan(tiles, tray, 7);
+        check(p.solved && p.movesPlanned == 1 && p.trayUsed == 0,
+            "a board tile must complete a pair already in the tray");
     }
 
     private static void check(boolean ok, String message) {
