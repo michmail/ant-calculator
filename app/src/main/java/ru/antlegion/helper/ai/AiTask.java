@@ -34,7 +34,7 @@ public final class AiTask {
     public static final AiTask LEGACY = new AiTask("legacy", "Наследия",
         "ИИ читает названия ваших наследий с экрана игры, приложение отмечает их полученными и подсказывает, что добирать дальше.", false);
 
-    public static final AiTask[] ALL = {TETRA, CALC, TRAP, FLOWER, SORT, HEX, AMBER, LEGACY, ADV};
+    public static final AiTask[] ALL = {TETRA, MAHJONG, CALC, TRAP, FLOWER, SORT, HEX, AMBER, LEGACY, ADV};
 
     public static AiTask byId(String id) {
         for (AiTask t : ALL) if (t.id.equals(id)) return t;
