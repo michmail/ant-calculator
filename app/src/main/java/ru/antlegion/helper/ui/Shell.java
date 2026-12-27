@@ -452,9 +452,9 @@ public final class Shell implements Ui.Screen {
         ui.heading("Шарик");
         ui.label("Прозрачность шарика: " + (100 - st.bubbleAlpha) + "%", Ui.T_BODY, false, Theme.INK2);
         st.bubbleAlpha = 125 - Math.round(ui.slider("balpha", 125 - st.bubbleAlpha, 25, 100, 5));
-        ui.label("Размер шарика: " + st.bubbleSize, Ui.T_BODY, false, Theme.INK2);
-        st.bubbleSize = Math.round(ui.slider("bsize", st.bubbleSize, 40, 80, 2));
-        ui.hint("Шарик можно перетаскивать пальцем; положение запоминается.");
+        ui.label("Размер платформы: " + st.bubbleSize, Ui.T_BODY, false, Theme.INK2);
+        st.bubbleSize = Math.round(ui.slider("bsize", st.bubbleSize, 36, 64, 2));
+        ui.hint("Всю платформу можно перетаскивать пальцем за любое место; положение запоминается. Касание без движения открывает меню.");
         ui.cardEnd();
 
         ui.cardBegin();
