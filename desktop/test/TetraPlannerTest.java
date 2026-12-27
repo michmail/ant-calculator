@@ -51,7 +51,9 @@ public final class TetraPlannerTest {
         check(rotated != null && rotated.rot == 1,
             "rotation enabled");
 
-        check(TetraPlanner.best(almostFull, new int[][][] { { {0, 0} } }, false) == null,
+        int[] full = new int[81];
+        Arrays.fill(full, 1);
+        check(TetraPlanner.best(full, new int[][][] { { {0, 0} } }, false) == null,
             "no legal placement returns null");
 
         System.out.println("TetraPlannerTest ok=" + ok + " bad=" + bad);
