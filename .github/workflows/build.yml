@@ -47,15 +47,27 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Собрать APK
+      - name: Подготовить ключ подписи
         shell: bash
-        run: gradle --no-daemon assembleDebug --stacktrace 2>&1 | tee build.log
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mivix-release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/mivix-release.jks" >> "$GITHUB_ENV"
+
+      - name: Собрать подписанный APK
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease --stacktrace 2>&1 | tee build.log
 
       - name: Готовый APK
         uses: actions/upload-artifact@v4
         with:
-          name: AntLegionHelper-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: MIVIX-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
       - name: Журнал сборки (если что-то пошло не так)
