@@ -429,7 +429,8 @@ public final class AiHelper {
     }
 
     private void scheduleAutoPoll(final int id) {
-        scheduleAutoPoll(id, Math.max(2, refreshSec) * 1000L);
+        // Для Маджонга короткий цикл нужен, чтобы рамка быстро переходила к следующему ходу.
+        scheduleAutoPoll(id, task == AiTask.MAHJONG ? 850L : Math.max(2, refreshSec) * 1000L);
     }
 
     private void scheduleAutoPoll(final int id, long delayMs) {

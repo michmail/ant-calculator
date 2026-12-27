@@ -108,6 +108,10 @@ final class HintView extends View {
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(0x66000000 | (color & 0xFFFFFF));
         for (float[] q : h.cells) c.drawRect(q[0], q[1], q[0] + q[2], q[1] + q[2], fill);
+        if (h.cells.length == 0 && h.source != null) {
+            float[] r = h.source;
+            c.drawRoundRect(new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]), 8f * d, 8f * d, fill);
+        }
         // сначала тёмная подложка, потом яркая линия; общие стороны соседних клеток не рисуются
         for (int pass = 0; pass < 2; pass++) {
             stroke.setStrokeWidth((pass == 0 ? 6f : 3f) * d);

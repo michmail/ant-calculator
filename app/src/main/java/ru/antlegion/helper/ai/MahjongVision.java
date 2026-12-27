@@ -37,13 +37,16 @@ public final class MahjongVision {
     /** Reads selectable board cards and cards already occupying the bottom tray. */
     public static Reading read(int[] pixels,int width,int height) {
         if(pixels==null || width<300 || height<500 || pixels.length<(long)width*height) return null;
-        int tw=Math.round(width*.135f), th=Math.round(height*.073f);
+        // Размеры откалиброваны по реальному кадру IMG_5812: плитки почти квадратные, а не вытянутые.
+        int tw=Math.round(width*.132f), th=Math.round(tw*1.045f);
         if(tw<36 || th<40) return null;
 
+        // Ищем поле в более широком диапазоне: положение поля зависит от верхней панели игры.
         List<Face> board=scan(pixels,width,height,tw,th,
-            Math.round(height*.135f),Math.round(height*.575f));
+            Math.round(height*.12f),Math.round(height*.62f));
+        // Лоток расположен ниже поля; не смешиваем его плитки с игровым полем.
         List<Face> tray=scan(pixels,width,height,tw,th,
-            Math.round(height*.855f),Math.round(height*.965f));
+            Math.round(height*.82f),Math.round(height*.94f));
         if(board.isEmpty() || board.size()>100 || tray.size()>7) return null;
 
         List<Face> all=new ArrayList<Face>(board);
@@ -82,17 +85,20 @@ public final class MahjongVision {
 
     private static List<Face> scan(int[] p,int w,int h,int tw,int th,int top,int bottom) {
         List<Face> candidates=new ArrayList<Face>();
-        int stepX=Math.max(3,tw/14), stepY=Math.max(3,th/14);
+        // Шаг в 1/5 размера плитки сохраняет перекрытие поиска, сокращая число проверок примерно в 7 раз.
+        int stepX=Math.max(5,tw/5), stepY=Math.max(5,th/5);
         int left=Math.round(w*.02f), right=Math.round(w*.98f);
         top=Math.max(0,top); bottom=Math.min(h-th-1,bottom);
         for(int y=top;y<bottom;y+=stepY) {
             for(int x=left;x+tw<right;x+=stepX) {
                 float score=faceScore(p,w,x,y,tw,th);
-                if(score<.58f) continue;
+                if(score<.66f) continue;
                 Face f=new Face(x,y,tw,th,score,fingerprint(p,w,x,y,tw,th));
                 int duplicate=-1;
-                for(int i=0;i<candidates.size();i++) {
-                    if(iou(f,candidates.get(i))>.52f) { duplicate=i; break; }
+                for(int i=candidates.size()-1;i>=0;i--) {
+                    Face old=candidates.get(i);
+                    if(Math.abs(f.x-old.x)>tw || Math.abs(f.y-old.y)>th) continue;
+                    if(iou(f,old)>.52f) { duplicate=i; break; }
                 }
                 if(duplicate<0) candidates.add(f);
                 else if(score>candidates.get(duplicate).score) candidates.set(duplicate,f);
@@ -137,7 +143,8 @@ public final class MahjongVision {
             edgeTotal+=4;
         }
         float border=edge/(float)edgeTotal;
-        if(border<.67f) return 0f;
+        if(border<.78f) return 0f;
+        if(inside<total*.32f) return 0f;
         return .55f*(inside/(float)total)+.45f*border;
     }
 

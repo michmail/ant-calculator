@@ -67,7 +67,10 @@ final class SiteScreenReader {
         }
         MahjongCore.Tile tile=reading.tiles.get(plan.firstMove);
         AiAction action=AiAction.tap(tile.x+tile.w/2f,tile.y+tile.h/2f,
-            "Маджонг: выбрать плитку для сборки троек");
+            "Маджонг: нажмите на обведённую плитку");
+        // Рамка плитки рисуется тем же прозрачным слоем, что и фигуры Тетрамино.
+        action.cells = new float[0][3];
+        action.source = new float[] {tile.x, tile.y, tile.w, tile.h};
         return AiDecision.act("Маджонг: распознано плиток "+reading.tiles.size()+", в лотке "+reading.trayTypes.size()+". Выбран безопасный ход.",action);
     }
 
