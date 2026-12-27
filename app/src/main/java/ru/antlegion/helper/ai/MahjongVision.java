@@ -105,7 +105,7 @@ public final class MahjongVision {
         for(Face f:candidates) {
             boolean near=false;
             for(Face a:result) {
-                if(Math.abs(f.x-a.x)<tw*.48f && Math.abs(f.y-a.y)<th*.48f) { near=true; break; }
+                if(Math.abs(f.x-a.x)<tw*.65f && Math.abs(f.y-a.y)<th*.65f) { near=true; break; }
             }
             if(!near) result.add(f);
         }
