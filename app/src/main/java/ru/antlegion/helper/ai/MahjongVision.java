@@ -37,7 +37,8 @@ public final class MahjongVision {
     /** Reads selectable board cards and cards already occupying the bottom tray. */
     public static Reading read(int[] pixels,int width,int height) {
         if(pixels==null || width<300 || height<500 || pixels.length<(long)width*height) return null;
-        // Размеры откалиброваны по реальному кадру IMG_5812: плитки почти квадратные, а не вытянутые.\n        int tw=Math.round(width*.132f), th=Math.round(tw*1.045f);
+        // Размеры откалиброваны по реальному кадру IMG_5812: плитки почти квадратные, а не вытянутые.
+        int tw=Math.round(width*.132f), th=Math.round(tw*1.045f);
         if(tw<36 || th<40) return null;
 
         // Ищем поле в более широком диапазоне: положение поля зависит от верхней панели игры.
@@ -142,7 +143,8 @@ public final class MahjongVision {
             edgeTotal+=4;
         }
         float border=edge/(float)edgeTotal;
-        if(border<.78f) return 0f;\n        if(inside<total*.32f) return 0f;
+        if(border<.78f) return 0f;
+        if(inside<total*.32f) return 0f;
         return .55f*(inside/(float)total)+.45f*border;
     }
 
