@@ -715,6 +715,11 @@ public class OverlayService extends Service {
         }
 
         @Override
+        public void checkUpdates() {
+            Sys.toast(OverlayService.this, "Проверка обновлений доступна в настройках приложения");
+        }
+
+        @Override
         public String version() {
             return Sys.version(OverlayService.this);
         }

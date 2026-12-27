@@ -30,10 +30,12 @@ public class MainActivity extends Activity implements Shell.Platform {
     private static final int REQ_CAPTURE = 72;
     /** Действие: служба МОД просит показать системный запрос на захват экрана. */
     public static final String ACTION_CAPTURE = "ru.antlegion.helper.action.ASK_CAPTURE";
+    public static final String ACTION_INSTALL_STATUS = "ru.antlegion.helper.action.INSTALL_STATUS";
 
     private AppCore core;
     private Shell shell;
     private AntView view;
+    private UpdateManager updateManager;
     private boolean pendingStart;
     private boolean pendingCapture, captureFromOverlay;
     private boolean expiredScreen;
@@ -66,6 +68,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         core = App.core(this);
         shell = new Shell(core, this);
         view = new AntView(this, core, shell);
+        updateManager = new UpdateManager(this);
         setContentView(view);
         applyBars();
         handleIntent(getIntent());
@@ -119,6 +122,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         super.onResume();
         if (TestMode.isExpired()) { showExpired(); return; }
         if (view == null || shell == null) return;
+        if (updateManager != null) updateManager.resumePendingInstall();
         if (pendingCapture) {
             pendingCapture = false;
             captureStart();
@@ -155,6 +159,23 @@ public class MainActivity extends Activity implements Shell.Platform {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+        if (ACTION_INSTALL_STATUS.equals(intent.getAction())) {
+            int status = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS,
+                android.content.pm.PackageInstaller.STATUS_FAILURE);
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirmation;
+                if (Build.VERSION.SDK_INT >= 33) {
+                    confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+                } else {
+                    confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                }
+                if (confirmation != null) startActivity(confirmation);
+            } else if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                Sys.toast(this, "MIVIX успешно обновлён");
+            } else if (status != android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED) {
+                Sys.toast(this, "Системный установщик не смог обновить MIVIX");
+            }
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -313,6 +334,11 @@ public class MainActivity extends Activity implements Shell.Platform {
     @Override
     public void requestBatterySettings() {
         Sys.batterySettings(this);
+    }
+
+    @Override
+    public void checkUpdates() {
+        if (updateManager != null) updateManager.check();
     }
 
     @Override

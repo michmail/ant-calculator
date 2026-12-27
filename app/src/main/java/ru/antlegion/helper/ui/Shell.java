@@ -31,6 +31,9 @@ public final class Shell implements Ui.Screen {
 
         void requestBatterySettings();
 
+        /** Проверить наличие обновления приложения. */
+        void checkUpdates();
+
         String version();
 
         /** Буфер обмена (для экспорта/импорта «Цветочной доски»). */
@@ -467,6 +470,12 @@ public final class Shell implements Ui.Screen {
         ui.cardEnd();
 
         if (!pf.isOverlay()) {
+            ui.cardBegin();
+            ui.heading("Обновления");
+            ui.body("Проверить наличие новой версии MIVIX и установить её через системный установщик Android.");
+            if (ui.button("Проверить обновления", Ui.PRIMARY)) pf.checkUpdates();
+            ui.cardEnd();
+
             ui.cardBegin();
             ui.heading("Разрешения");
             ui.label(pf.overlayAllowed() ? "«Поверх других приложений»: разрешено" : "«Поверх других приложений»: не разрешено",
