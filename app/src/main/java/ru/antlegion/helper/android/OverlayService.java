@@ -327,11 +327,11 @@ public class OverlayService extends Service {
     // ------------------------------------------------------------------ шарик
 
     private int bubbleHeightPx() {
-        return Math.round((core.settings.bubbleSize + 16f) * density);
+        return Math.round((core.settings.bubbleSize + 8f) * density);
     }
 
     private int bubbleWidthPx() {
-        return Math.round(bubbleHeightPx() * 1.72f);
+        return Math.round(bubbleHeightPx() * 2.05f);
     }
 
     private void layoutBubble(boolean update) {
