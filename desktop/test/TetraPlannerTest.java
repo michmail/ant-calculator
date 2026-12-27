@@ -1,4 +1,5 @@
 import java.util.Arrays;
+import java.util.Random;
 import ru.antlegion.helper.ai.TetraPlanner;
 import ru.antlegion.helper.core.TetraCore;
 
@@ -55,6 +56,27 @@ public final class TetraPlannerTest {
         Arrays.fill(full, 1);
         check(TetraPlanner.best(full, new int[][][] { { {0, 0} } }, false) == null,
             "no legal placement returns null");
+
+        // Deterministic stress checks across the 64-bit mask boundary and dense boards.
+        Random random = new Random(731942L);
+        int[][][] shapes = {
+            { {0, 0} },
+            { {0, 0}, {0, 1} },
+            { {0, 0}, {1, 0} },
+            { {0, 0}, {0, 1}, {1, 0} },
+            { {0, 0}, {0, 1}, {0, 2}, {1, 1} },
+            { {0, 0}, {1, 0}, {2, 0}, {3, 0}, {3, 1} }
+        };
+        for (int sample = 0; sample < 12; sample++) {
+            int[] state = new int[81];
+            for (int i = 0; i < state.length; i++) state[i] = random.nextFloat() < .43f ? 1 : 0;
+            int[] before = state.clone();
+            int[][][] tray = { shapes[random.nextInt(shapes.length)], shapes[random.nextInt(shapes.length)], shapes[random.nextInt(shapes.length)] };
+            TetraPlanner.Move candidate = TetraPlanner.best(state, tray, false);
+            check(Arrays.equals(state, before), "planner leaves board unchanged " + sample);
+            if (candidate != null) check(TetraCore.canPlace(state, candidate.shape, candidate.r, candidate.c),
+                "random position is legal " + sample);
+        }
 
         System.out.println("TetraPlannerTest ok=" + ok + " bad=" + bad);
         if (bad > 0) System.exit(1);

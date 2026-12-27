@@ -187,8 +187,9 @@ public final class TetraVision {
 
     /** Доля клеток, согласующихся с шахматным рисунком квадратов 3×3. */
     private static float score(Img img, float x, float y, float cell) {
-        float[] light = new float[45], dark = new float[45];
+        // Two scalar passes avoid allocating two temporary arrays for every search candidate.
         int nl = 0, nd = 0, filled = 0;
+        float sumLight = 0, sumDark = 0;
         float half = cell * .28f;
         for (int r = 0; r < 9; r++) {
             for (int c = 0; c < 9; c++) {
@@ -198,21 +199,25 @@ public final class TetraVision {
                     continue;
                 }
                 float v = img.mean(img.lum, cx, cy, half);
-                if (((r / 3 + c / 3) & 1) == 1) light[nl++] = v;
-                else dark[nd++] = v;
+                if (((r / 3 + c / 3) & 1) == 1) { sumLight += v; nl++; }
+                else { sumDark += v; nd++; }
             }
         }
         if (nl < 8 || nd < 8) return 0;
-        float ml = 0, md = 0;
-        for (int i = 0; i < nl; i++) ml += light[i];
-        for (int i = 0; i < nd; i++) md += dark[i];
-        ml /= nl;
-        md /= nd;
+        float ml = sumLight / nl, md = sumDark / nd;
         if (ml - md < 4 || ml > 55 || md < 5) return 0;
         float thr = (ml + md) / 2, tol = (ml - md) * .9f;
         int ok = filled;
-        for (int i = 0; i < nl; i++) if (light[i] > thr && light[i] < ml + tol) ok++;
-        for (int i = 0; i < nd; i++) if (dark[i] < thr && dark[i] > md - tol) ok++;
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) {
+                float cx = x + (c + .5f) * cell, cy = y + (r + .5f) * cell;
+                if (img.mean(img.block, cx, cy, half) > .55f) continue;
+                float v = img.mean(img.lum, cx, cy, half);
+                if (((r / 3 + c / 3) & 1) == 1) {
+                    if (v > thr && v < ml + tol) ok++;
+                } else if (v < thr && v > md - tol) ok++;
+            }
+        }
         return ok / 81f;
     }
 
@@ -265,11 +270,21 @@ public final class TetraVision {
                 maxX = Math.max(maxX, x);
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
-                int[] next = {x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1};
-                for (int q : next) {
-                    if (q < 0 || seen[q] || !isBlock(img.px[(y0 + q / w) * img.w + x0 + q % w])) continue;
-                    seen[q] = true;
-                    stack[n++] = q;
+                if (x > 0) {
+                    int q = p - 1;
+                    if (!seen[q] && isBlock(img.px[(y0 + q / w) * img.w + x0 + q % w])) { seen[q] = true; stack[n++] = q; }
+                }
+                if (x < w - 1) {
+                    int q = p + 1;
+                    if (!seen[q] && isBlock(img.px[(y0 + q / w) * img.w + x0 + q % w])) { seen[q] = true; stack[n++] = q; }
+                }
+                if (y > 0) {
+                    int q = p - w;
+                    if (!seen[q] && isBlock(img.px[(y0 + q / w) * img.w + x0 + q % w])) { seen[q] = true; stack[n++] = q; }
+                }
+                if (y < h - 1) {
+                    int q = p + w;
+                    if (!seen[q] && isBlock(img.px[(y0 + q / w) * img.w + x0 + q % w])) { seen[q] = true; stack[n++] = q; }
                 }
             }
             int bw = maxX - minX + 1, bh = maxY - minY + 1;
