@@ -326,15 +326,18 @@ public class OverlayService extends Service {
 
     // ------------------------------------------------------------------ шарик
 
-    private int bubblePx() {
-        return Math.round(core.settings.bubbleSize * density);
+    private int bubbleHeightPx() {
+        return Math.round((core.settings.bubbleSize + 16f) * density);
+    }
+
+    private int bubbleWidthPx() {
+        return Math.round(bubbleHeightPx() * 1.72f);
     }
 
     private void layoutBubble(boolean update) {
         if (bubbleLp == null) return;
-        int sz = bubblePx();
-        bubbleLp.width = sz;
-        bubbleLp.height = sz;
+        bubbleLp.width = bubbleWidthPx();
+        bubbleLp.height = bubbleHeightPx();
         bubbleLp.alpha = core.settings.bubbleAlpha / 100f;
         clampBubble();
         if (update && bubble != null && bubble.isAttachedToWindow()) {
@@ -346,9 +349,8 @@ public class OverlayService extends Service {
     }
 
     private void clampBubble() {
-        int sz = bubbleLp.width;
-        bubbleLp.x = clampInt(bubbleLp.x, 0, screenW - sz);
-        bubbleLp.y = clampInt(bubbleLp.y, 0, screenH - sz);
+        bubbleLp.x = clampInt(bubbleLp.x, 0, screenW - bubbleLp.width);
+        bubbleLp.y = clampInt(bubbleLp.y, 0, screenH - bubbleLp.height);
     }
 
     private void showHints() {
@@ -365,7 +367,7 @@ public class OverlayService extends Service {
     private void showBubble() {
         showHints(); // слой подсказок добавляется первым, чтобы шарик и панель были выше него
         if (bubble == null) {
-            bubble = new BubbleView(this);
+            bubble = new BubbleView(this, core);
             bubble.setHost(new DragHost() {
                 @Override
                 public void onDragStart() {
@@ -393,15 +395,15 @@ public class OverlayService extends Service {
                 }
             });
         }
-        int sz = bubblePx();
+        int bw = bubbleWidthPx(), bh = bubbleHeightPx();
         if (bubbleLp == null) {
-            bubbleLp = newParams(sz, sz);
+            bubbleLp = newParams(bw, bh);
             AppCore.Settings s = core.settings;
             if (s.bubbleX >= 0 && s.bubbleY >= 0) {
                 bubbleLp.x = Math.round(s.bubbleX * density);
                 bubbleLp.y = Math.round(s.bubbleY * density);
             } else {
-                bubbleLp.x = screenW - sz - Math.round(EDGE_DP * density);
+                bubbleLp.x = screenW - bw - Math.round(EDGE_DP * density);
                 bubbleLp.y = Math.round(screenH * 0.30f);
             }
         }
@@ -424,7 +426,7 @@ public class OverlayService extends Service {
         final int sz = bubbleLp.width;
         final int margin = Math.round(EDGE_DP * density);
         final int from = bubbleLp.x;
-        final int to = (bubbleLp.x + sz / 2 < screenW / 2) ? margin : screenW - sz - margin;
+        final int to = (bubbleLp.x + bubbleLp.width / 2 < screenW / 2) ? margin : screenW - bubbleLp.width - margin;
         if (snapAnim != null) snapAnim.cancel();
         if (from == to) {
             rememberBubble();
