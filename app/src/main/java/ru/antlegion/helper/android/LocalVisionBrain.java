@@ -34,7 +34,7 @@ final class LocalVisionBrain implements AiBrain {
                     if (obs.task == AiTask.TETRA) {
                         result = SiteScreenReader.tetra(image);
                     } else if (obs.task == AiTask.MAHJONG) {
-                        result = AiDecision.waitAndLook("Mahjong: режим троек выбран. Для точного чтения раскладки требуется привязать профиль конкретной игры; ход не предлагаю, пока плитки и перекрытия не распознаны уверенно.");
+                        result = SiteScreenReader.mahjong(image);
                     } else if (obs.task == AiTask.FLOWER) {
                         result = SiteScreenReader.flower(image);
                     } else if (obs.task == AiTask.TRAP) {
