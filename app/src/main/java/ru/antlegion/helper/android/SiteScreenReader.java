@@ -53,25 +53,88 @@ final class SiteScreenReader {
         return AiDecision.done(out.toString());
     }
 
-    /** Локальное чтение тройного Mahjong: только уверенно найденная плитка получает подсказку. */
-    static AiDecision mahjong(Bitmap image) {
-        if (image == null) return AiDecision.waitAndLook("Маджонг: ожидаю кадр игры.");
+    private static volatile MahjongVision.Reading mahjongShown;
+    private static volatile long mahjongHash;
+    private static volatile float[] mahjongTarget;
+
+    private static MahjongVision.Reading mahjongRead(Bitmap image) {
         int w=image.getWidth(), h=image.getHeight();
         int[] pixels=new int[w*h];
         image.getPixels(pixels,0,w,0,0,w,h);
-        MahjongVision.Reading reading=MahjongVision.read(pixels,w,h);
-        if (reading==null) return AiDecision.waitAndLook("Маджонг: не удалось выделить светлые плитки. Покажите поле целиком без анимации.");
-        MahjongCore.Plan plan=MahjongCore.plan(reading.tiles,reading.trayTypes,7);
-        if (plan.firstMove<0 || reading.tiles.size()<=plan.firstMove) {
-            return AiDecision.waitAndLook("Маджонг: найдено плиток "+reading.tiles.size()+", в лотке "+reading.trayTypes.size()+". Безопасный ход не подтверждён.");
+        return MahjongVision.read(pixels,w,h);
+    }
+
+    /** Состояние поля для AiHelper: анимированный фон его не меняет. */
+    static Long mahjongState(Bitmap image) {
+        MahjongVision.Reading now=mahjongRead(image);
+        if(now==null) return Long.valueOf(-1L);
+        MahjongVision.Reading old=mahjongShown;
+        if(old!=null && same(old,now)) return Long.valueOf(mahjongHash);
+        return Long.valueOf(hash(now));
+    }
+
+    /** Не зависит от порядка плиток: он может меняться на пару пикселей. */
+    private static long hash(MahjongVision.Reading r) {
+        long v=r.trayTypes.size()*1000003L;
+        for(MahjongCore.Tile t:r.tiles) {
+            long one=Math.round(t.x/(t.w/3f))*7919L+Math.round(t.y/(t.h/3f))*104729L+color(r.types.get(t.type));
+            v+=one*one;
         }
-        MahjongCore.Tile tile=reading.tiles.get(plan.firstMove);
-        AiAction action=AiAction.tap(tile.x+tile.w/2f,tile.y+tile.h/2f,
-            "Маджонг: нажмите на обведённую плитку");
-        // Рамка плитки рисуется тем же прозрачным слоем, что и фигуры Тетрамино.
-        action.cells = new float[0][3];
-        action.source = new float[] {tile.x, tile.y, tile.w, tile.h};
-        return AiDecision.act("Маджонг: распознано плиток "+reading.tiles.size()+", в лотке "+reading.trayTypes.size()+". Выбран безопасный ход.",action);
+        for(int t:r.trayTypes) { long c=color(r.types.get(t))+13; v+=c*c*c; }
+        return v;
+    }
+
+    private static int color(float[] fp) {
+        float[] m=new float[3];
+        for(int i=0;i<fp.length;i++) m[i%3]+=fp[i];
+        int out=0;
+        for(float f:m) out=out*16+Math.round(f/(fp.length/3)*12);
+        return out;
+    }
+
+    private static boolean samePicture(MahjongVision.Reading a,int i,MahjongVision.Reading b,int j) {
+        return MahjongVision.find(java.util.Collections.singletonList(a.types.get(i)),b.types.get(j))==0;
+    }
+
+    private static boolean same(MahjongVision.Reading a,MahjongVision.Reading b) {
+        if(a.tiles.size()!=b.tiles.size() || a.trayTypes.size()!=b.trayTypes.size()) return false;
+        for(int i=0;i<a.trayTypes.size();i++)
+            if(!samePicture(a,a.trayTypes.get(i),b,b.trayTypes.get(i))) return false;
+        for(MahjongCore.Tile p:a.tiles) {
+            boolean found=false;
+            for(MahjongCore.Tile q:b.tiles) {
+                if(Math.abs(p.x-q.x)<p.w/4f && Math.abs(p.y-q.y)<p.h/4f) { found=samePicture(a,p.type,b,q.type); break; }
+            }
+            if(!found) return false;
+        }
+        return true;
+    }
+
+    static AiDecision mahjong(Bitmap image) {
+        if (image == null) return AiDecision.waitAndLook("Маджонг: ожидаю кадр игры.");
+        mahjongShown=null;
+        MahjongVision.Reading r=mahjongRead(image);
+        if (r==null) return AiDecision.waitAndLook("Маджонг: не вижу плиток. Откройте поле целиком.");
+        int preferred=mahjongTarget==null?-1:MahjongVision.find(r.types,mahjongTarget);
+        MahjongCore.Advice advice=MahjongCore.advise(r.tiles,r.trayTypes,r.reveal,7,preferred);
+        mahjongHash=hash(r);
+        mahjongShown=r;
+        if (advice.moves.length==0) {
+            return AiDecision.waitAndLook("Лоток почти полон, тройки нет. Не нажимайте — используйте «Возврат» или «Обновление».");
+        }
+        mahjongTarget=r.types.get(r.tiles.get(advice.moves[0]).type);
+        List<AiAction> actions=new ArrayList<AiAction>();
+        for (int i:advice.moves) {
+            MahjongCore.Tile tile=r.tiles.get(i);
+            AiAction action=AiAction.tap(tile.x+tile.w/2f,tile.y+tile.h/2f,"Нажмите обведённую плитку");
+            action.cells=new float[0][3];
+            action.source=new float[] {tile.x, tile.y, tile.w, tile.h};
+            actions.add(action);
+        }
+        String text=advice.triple
+            ? (advice.moves.length>1 ? "Тройка: нажмите плитки по номерам." : "Нажмите плитку 1 — тройка соберётся.")
+            : "Готовой тройки нет: откройте плитку 1.";
+        return AiDecision.act(text,actions);
     }
 
     private static String unitName(String id) {

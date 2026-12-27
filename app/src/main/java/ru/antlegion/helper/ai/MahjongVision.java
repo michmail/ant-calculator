@@ -7,10 +7,9 @@ import java.util.List;
 import ru.antlegion.helper.core.MahjongCore;
 
 /**
- * Dedicated reader for the triple-match fruit/food Mahjong board.
- * Detects the bright selectable cards on the board and the already selected
- * cards in the seven-slot tray. Covered dark cards are intentionally ignored:
- * the board is re-read after every move when a new card becomes exposed.
+ * Чтение поля тройного маджонга.
+ * Доступные плитки в игре ярко-белые, закрытые — затемнённые, поэтому ищем связные белые пятна
+ * размером с плитку. Одинаковые картинки группируются по цвету центра плитки.
  */
 public final class MahjongVision {
     private MahjongVision() {}
@@ -18,175 +17,139 @@ public final class MahjongVision {
     public static final class Reading {
         public final List<MahjongCore.Tile> tiles;
         public final List<Integer> trayTypes;
+        /** Для каждой плитки поля: сколько затемнённых (закрытых) плиток видно вокруг, 0..1. */
+        public final float[] reveal;
+        /** Образец картинки для каждого номера типа. */
+        public final List<float[]> types;
         public final int width, height;
         public final float confidence;
-        private Reading(List<MahjongCore.Tile> tiles, List<Integer> tray, int w, int h, float confidence) {
-            this.tiles=tiles; this.trayTypes=tray; this.width=w; this.height=h; this.confidence=confidence;
+        private Reading(List<MahjongCore.Tile> tiles, List<Integer> tray, float[] reveal, List<float[]> types,
+                        int w, int h, float confidence) {
+            this.tiles=tiles; this.trayTypes=tray; this.reveal=reveal; this.types=types;
+            this.width=w; this.height=h; this.confidence=confidence;
         }
     }
 
-    private static final class Face {
-        int x,y,w,h,type;
-        float score;
-        float[] fp;
-        Face(int x,int y,int w,int h,float score,float[] fp) {
-            this.x=x; this.y=y; this.w=w; this.h=h; this.score=score; this.fp=fp;
-        }
-    }
+    private static final int GRID = 10;
+    private static final float SAME = .065f;
 
-    /** Reads selectable board cards and cards already occupying the bottom tray. */
-    public static Reading read(int[] pixels,int width,int height) {
-        if(pixels==null || width<300 || height<500 || pixels.length<(long)width*height) return null;
-        // Размеры откалиброваны по реальному кадру IMG_5812: плитки почти квадратные, а не вытянутые.
-        int tw=Math.round(width*.132f), th=Math.round(tw*1.045f);
-        if(tw<36 || th<40) return null;
-
-        // Ищем поле в более широком диапазоне: положение поля зависит от верхней панели игры.
-        List<Face> board=scan(pixels,width,height,tw,th,
-            Math.round(height*.12f),Math.round(height*.62f));
-        // Лоток расположен ниже поля; не смешиваем его плитки с игровым полем.
-        List<Face> tray=scan(pixels,width,height,tw,th,
-            Math.round(height*.82f),Math.round(height*.94f));
-        if(board.isEmpty() || board.size()>100 || tray.size()>7) return null;
-
-        List<Face> all=new ArrayList<Face>(board);
-        all.addAll(tray);
-        Collections.sort(all,new Comparator<Face>() {
-            @Override public int compare(Face a,Face b) {
-                if(a.y!=b.y) return a.y-b.y;
-                return a.x-b.x;
-            }
-        });
-
-        List<float[]> prototypes=new ArrayList<float[]>();
-        for(Face f:all) {
-            int best=-1; float distance=Float.MAX_VALUE;
-            for(int i=0;i<prototypes.size();i++) {
-                float d=distance(f.fp,prototypes.get(i));
-                if(d<distance) { distance=d; best=i; }
-            }
-            if(best<0 || distance>.075f) {
-                f.type=prototypes.size();
-                prototypes.add(f.fp);
-            } else f.type=best;
-        }
-
-        List<MahjongCore.Tile> tiles=new ArrayList<MahjongCore.Tile>();
-        List<Integer> trayTypes=new ArrayList<Integer>();
-        float quality=0;
-        for(Face f:board) {
-            tiles.add(new MahjongCore.Tile(f.type,f.x,f.y,f.w,f.h,0));
-            quality+=f.score;
-        }
-        for(Face f:tray) trayTypes.add(f.type);
-        if(tiles.isEmpty()) return null;
-        return new Reading(tiles,trayTypes,width,height,quality/board.size());
-    }
-
-    private static List<Face> scan(int[] p,int w,int h,int tw,int th,int top,int bottom) {
-        List<Face> candidates=new ArrayList<Face>();
-        // Шаг в 1/5 размера плитки сохраняет перекрытие поиска, сокращая число проверок примерно в 7 раз.
-        int stepX=Math.max(5,tw/5), stepY=Math.max(5,th/5);
-        int left=Math.round(w*.02f), right=Math.round(w*.98f);
-        top=Math.max(0,top); bottom=Math.min(h-th-1,bottom);
-        for(int y=top;y<bottom;y+=stepY) {
-            for(int x=left;x+tw<right;x+=stepX) {
-                float score=faceScore(p,w,x,y,tw,th);
-                if(score<.66f) continue;
-                Face f=new Face(x,y,tw,th,score,fingerprint(p,w,x,y,tw,th));
-                int duplicate=-1;
-                for(int i=candidates.size()-1;i>=0;i--) {
-                    Face old=candidates.get(i);
-                    if(Math.abs(f.x-old.x)>tw || Math.abs(f.y-old.y)>th) continue;
-                    if(iou(f,old)>.52f) { duplicate=i; break; }
-                }
-                if(duplicate<0) candidates.add(f);
-                else if(score>candidates.get(duplicate).score) candidates.set(duplicate,f);
-            }
-        }
-        Collections.sort(candidates,new Comparator<Face>() {
-            @Override public int compare(Face a,Face b) { return Float.compare(b.score,a.score); }
-        });
-        List<Face> result=new ArrayList<Face>();
-        for(Face f:candidates) {
-            boolean near=false;
-            for(Face a:result) {
-                if(Math.abs(f.x-a.x)<tw*.90f && Math.abs(f.y-a.y)<th*.90f) { near=true; break; }
-            }
-            if(!near) result.add(f);
-        }
-        Collections.sort(result,new Comparator<Face>() {
-            @Override public int compare(Face a,Face b) {
-                if(a.y!=b.y) return a.y-b.y;
-                return a.x-b.x;
-            }
-        });
-        return result;
-    }
-
-    /** A real tile has a continuous pale inner frame; background fragments do not. */
-    private static float faceScore(int[] p,int w,int x,int y,int tw,int th) {
-        int inside=0,total=0;
-        for(int gy=0;gy<7;gy++) for(int gx=0;gx<7;gx++) {
-            int px=x+Math.round(tw*(.10f+gx*.133f));
-            int py=y+Math.round(th*(.09f+gy*.137f));
-            if(pale(p[py*w+px])) inside++;
-            total++;
-        }
-        int edge=0,edgeTotal=0;
-        float[] q={.16f,.50f,.84f};
-        for(float t:q) {
-            if(pale(p[(y+Math.round(th*.14f))*w+x+Math.round(tw*t)])) edge++;
-            if(pale(p[(y+Math.round(th*.86f))*w+x+Math.round(tw*t)])) edge++;
-            if(pale(p[(y+Math.round(th*t))*w+x+Math.round(tw*.14f)])) edge++;
-            if(pale(p[(y+Math.round(th*t))*w+x+Math.round(tw*.86f)])) edge++;
-            edgeTotal+=4;
-        }
-        float border=edge/(float)edgeTotal;
-        if(border<.78f) return 0f;
-        if(inside<total*.32f) return 0f;
-        return .55f*(inside/(float)total)+.45f*border;
-    }
-
-    private static boolean pale(int c) {
+    /** Белое лицо свободной плитки: очень светлое и почти без цвета (фон — жёлто-зелёный). */
+    private static boolean face(int c) {
         int r=(c>>16)&255,g=(c>>8)&255,b=c&255;
         int max=Math.max(r,Math.max(g,b)), min=Math.min(r,Math.min(g,b));
-        return luma(c)>172 && max-min<82;
+        return min>=188 && max-min<=26;
     }
 
-    /** Central 60% of the picture, sampled as a 6x6 RGB grid to distinguish artwork. */
-    private static float[] fingerprint(int[] p,int w,int x,int y,int tw,int th) {
-        float[] out=new float[108];
-        int n=0;
-        for(int gy=0;gy<6;gy++) for(int gx=0;gx<6;gx++) {
-            long r=0,g=0,b=0; int count=0;
-            int x0=x+Math.round(tw*(.20f+gx*.10f));
-            int x1=x+Math.round(tw*(.20f+(gx+1)*.10f));
-            int y0=y+Math.round(th*(.20f+gy*.10f));
-            int y1=y+Math.round(th*(.20f+(gy+1)*.10f));
-            for(int yy=y0;yy<y1;yy+=2) for(int xx=x0;xx<x1;xx+=2) {
-                int c=p[yy*w+xx]; r+=(c>>16)&255; g+=(c>>8)&255; b+=c&255; count++;
+    public static Reading read(int[] p,int w,int h) {
+        if(p==null || w<300 || h<500 || p.length<(long)w*h) return null;
+        int top=h*7/100, bottom=h*96/100;
+        byte[] mask=new byte[w*h];
+        for(int i=top*w;i<bottom*w;i++) if(face(p[i])) mask[i]=1;
+
+        int[] queue=new int[w*(bottom-top)];
+        List<int[]> boxes=new ArrayList<int[]>();
+        for(int start=top*w;start<bottom*w;start++) {
+            if(mask[start]!=1) continue;
+            int head=0,tail=0,x0=w,x1=0,y0=h,y1=0;
+            queue[tail++]=start; mask[start]=2;
+            while(head<tail) {
+                int i=queue[head++], x=i%w, y=i/w;
+                if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
+                if(x>0 && mask[i-1]==1) { mask[i-1]=2; queue[tail++]=i-1; }
+                if(x<w-1 && mask[i+1]==1) { mask[i+1]=2; queue[tail++]=i+1; }
+                if(mask[i-w]==1) { mask[i-w]=2; queue[tail++]=i-w; }
+                if(i+w<w*h && mask[i+w]==1) { mask[i+w]=2; queue[tail++]=i+w; }
+            }
+            int bw=x1-x0+1, bh=y1-y0+1;
+            if(bh<w*.085f || bh>w*.17f || bw<w*.085f) continue;
+            if(tail<bw*bh*.38f) continue;
+            // соседние плитки могли слипнуться по горизонтали
+            int parts=Math.max(1,Math.round(bw/(float)bh));
+            float each=bw/(float)parts, ratio=each/bh;
+            if(parts>7 || ratio<.82f || ratio>1.2f) continue;
+            for(int k=0;k<parts;k++) boxes.add(new int[]{x0+Math.round(k*each),y0,Math.round(each),bh});
+        }
+        if(boxes.isEmpty() || boxes.size()>120) return null;
+
+        // все плитки на экране одного размера — отсеиваем случайные светлые пятна
+        int[] sizes=new int[boxes.size()];
+        for(int i=0;i<sizes.length;i++) sizes[i]=boxes.get(i)[2];
+        java.util.Arrays.sort(sizes);
+        int side=sizes[sizes.length/2];
+        for(int i=boxes.size()-1;i>=0;i--) if(Math.abs(boxes.get(i)[2]-side)>side*.14f) boxes.remove(i);
+
+        final int row=Math.max(1,side/2);
+        Collections.sort(boxes,new Comparator<int[]>() {
+            @Override public int compare(int[] a,int[] b) {
+                int ay=(a[1]+row/2)/row, by=(b[1]+row/2)/row;
+                return ay!=by ? ay-by : a[0]-b[0];
+            }
+        });
+
+        List<float[]> types=new ArrayList<float[]>();
+        List<MahjongCore.Tile> tiles=new ArrayList<MahjongCore.Tile>();
+        List<Integer> tray=new ArrayList<Integer>();
+        List<Float> reveal=new ArrayList<Float>();
+        int trayTop=h*80/100;
+        for(int[] b:boxes) {
+            float[] fp=picture(p,w,b);
+            if(fp==null) continue; // пустое белое пятно без картинки
+            int type=find(types,fp);
+            if(type<0) { type=types.size(); types.add(fp); }
+            if(b[1]>=trayTop) tray.add(type);
+            else {
+                tiles.add(new MahjongCore.Tile(type,b[0],b[1],b[2],b[3],0));
+                reveal.add(hidden(p,w,h,b));
+            }
+        }
+        if(tiles.isEmpty() || tray.size()>7) return null;
+        float[] rv=new float[reveal.size()];
+        for(int i=0;i<rv.length;i++) rv[i]=reveal.get(i);
+        return new Reading(tiles,tray,rv,types,w,h,1f);
+    }
+
+    /** Номер похожей картинки или -1. */
+    public static int find(List<float[]> types,float[] fp) {
+        int best=-1; float dist=SAME;
+        for(int i=0;i<types.size();i++) {
+            float d=0; float[] o=types.get(i);
+            for(int k=0;k<o.length;k++) d+=Math.abs(o[k]-fp[k]);
+            d/=o.length;
+            if(d<dist) { dist=d; best=i; }
+        }
+        return best;
+    }
+
+    private static float[] picture(int[] p,int w,int[] b) {
+        float[] out=new float[GRID*GRID*3];
+        int n=0, colored=0;
+        for(int gy=0;gy<GRID;gy++) for(int gx=0;gx<GRID;gx++) {
+            int x0=b[0]+Math.round(b[2]*(.16f+gx*.068f)), x1=b[0]+Math.round(b[2]*(.16f+(gx+1)*.068f));
+            int y0=b[1]+Math.round(b[3]*(.16f+gy*.068f)), y1=b[1]+Math.round(b[3]*(.16f+(gy+1)*.068f));
+            int r=0,g=0,bl=0,count=0;
+            for(int y=y0;y<y1;y++) for(int x=x0;x<x1;x++) {
+                int c=p[y*w+x]; r+=(c>>16)&255; g+=(c>>8)&255; bl+=c&255; count++;
+                if(!face(c)) colored++;
             }
             if(count==0) count=1;
             out[n++]=r/(float)count/255f;
             out[n++]=g/(float)count/255f;
-            out[n++]=b/(float)count/255f;
+            out[n++]=bl/(float)count/255f;
         }
-        return out;
+        return colored<b[2]*b[3]*.05f ? null : out;
     }
 
-    private static float distance(float[] a,float[] b) {
-        float d=0;
-        for(int i=0;i<a.length;i++) d+=Math.abs(a[i]-b[i]);
-        return d/a.length;
-    }
-    private static int luma(int c) {
-        return (((c>>16)&255)*299+((c>>8)&255)*587+(c&255)*114)/1000;
-    }
-    private static float iou(Face a,Face b) {
-        int iw=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x));
-        int ih=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
-        float inter=iw*ih, union=a.w*a.h+b.w*b.h-inter;
-        return union<=0?0:inter/union;
+    private static float hidden(int[] p,int w,int h,int[] b) {
+        int m=b[2]*45/100, dark=0, total=0;
+        for(int y=Math.max(0,b[1]-m);y<Math.min(h,b[1]+b[3]+m);y+=3) {
+            for(int x=Math.max(0,b[0]-m);x<Math.min(w,b[0]+b[2]+m);x+=3) {
+                if(x>=b[0] && x<b[0]+b[2] && y>=b[1] && y<b[1]+b[3]) continue;
+                int c=p[y*w+x], r=(c>>16)&255,g=(c>>8)&255,bl=c&255;
+                int max=Math.max(r,Math.max(g,bl)), min=Math.min(r,Math.min(g,bl));
+                total++;
+                if(max-min<=16 && min>=40 && max<=120) dark++;
+            }
+        }
+        return total==0 ? 0f : dark/(float)total;
     }
 }

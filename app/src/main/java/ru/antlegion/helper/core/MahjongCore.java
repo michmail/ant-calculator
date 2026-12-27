@@ -134,6 +134,64 @@ public final class MahjongCore {
         return new Plan(best.path.length == 0 ? -1 : best.path[0], best.path.length, false, used(best.tray));
     }
 
+    /** Подсказка: какие плитки нажать по порядку. */
+    public static final class Advice {
+        public final int[] moves;
+        /** true — эти нажатия точно собирают тройку. */
+        public final boolean triple;
+        private Advice(int[] moves, boolean triple) { this.moves = moves; this.triple = triple; }
+    }
+
+    /**
+     * Все переданные плитки поля доступны для нажатия (закрытые не видны и неизвестны).
+     * reveal — насколько плитка что-то закрывает; preferred — тип, который уже начали собирать, или -1.
+     */
+    public static Advice advise(List<Tile> tiles, List<Integer> tray, float[] reveal, int capacity, int preferred) {
+        int slots = capacity - tray.size();
+        int types = 0;
+        for (Tile t : tiles) types = Math.max(types, t.type + 1);
+        for (int t : tray) types = Math.max(types, t + 1);
+        int[] held = new int[types], free = new int[types];
+        for (int t : tray) held[t]++;
+        for (Tile t : tiles) free[t.type]++;
+
+        // 1. Готовая тройка: сначала та, где нажатий меньше.
+        int best = -1;
+        double bestScore = -1;
+        for (int t = 0; t < types; t++) {
+            int need = 3 - held[t] % 3;
+            if (free[t] < need || need > slots) continue;
+            double score = (3 - need) * 100 + (t == preferred ? 50 : 0);
+            for (int i : pick(tiles, reveal, t, need)) score += reveal[i];
+            if (score > bestScore) { bestScore = score; best = t; }
+        }
+        if (best >= 0) return new Advice(pick(tiles, reveal, best, 3 - held[best] % 3), true);
+
+        // 2. Тройки нет: открываем новые плитки, не забивая лоток.
+        if (slots <= 1) return new Advice(new int[0], false);
+        int move = -1;
+        bestScore = -1;
+        for (int i = 0; i < tiles.size(); i++) {
+            int t = tiles.get(i).type;
+            double score = held[t] * 3 + Math.min(free[t], 3) + reveal[i] * 6;
+            if (score > bestScore) { bestScore = score; move = i; }
+        }
+        return new Advice(move < 0 ? new int[0] : new int[] {move}, false);
+    }
+
+    private static int[] pick(List<Tile> tiles, float[] reveal, int type, int n) {
+        int[] out = new int[n];
+        boolean[] used = new boolean[tiles.size()];
+        for (int k = 0; k < n; k++) {
+            int best = -1;
+            for (int i = 0; i < tiles.size(); i++)
+                if (!used[i] && tiles.get(i).type == type && (best < 0 || reveal[i] > reveal[best])) best = i;
+            used[best] = true;
+            out[k] = best;
+        }
+        return out;
+    }
+
     private static boolean better(State a, State b) {
         if (a.left.cardinality() != b.left.cardinality()) return a.left.cardinality() < b.left.cardinality();
         return a.score < b.score;

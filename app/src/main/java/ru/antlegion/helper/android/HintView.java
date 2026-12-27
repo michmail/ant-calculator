@@ -74,7 +74,9 @@ final class HintView extends View {
 
     private void draw(Canvas c, AiHint h) {
         int col = color(h);
-        if (h.cells != null) {
+        if (h.cells != null && h.cells.length == 0 && h.source != null) {
+            tileFrame(c, h);
+        } else if (h.cells != null) {
             outline(c, h, col);
         } else if (h.kind == AiHint.MOVE) {
             float dx = h.x2 - h.x, dy = h.y2 - h.y;
@@ -101,6 +103,22 @@ final class HintView extends View {
         } else {
             marker(c, h.x, h.y, 28f * d, col, h.n);
         }
+    }
+
+    /** Маджонг: только рамка и номер в углу — заливка закрыла бы плитку от распознавателя. */
+    private void tileFrame(Canvas c, AiHint h) {
+        float[] r = h.source;
+        RectF box = new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]);
+        stroke.setStrokeWidth(4f * d);
+        stroke.setColor(0xFFE040FB);
+        c.drawRoundRect(box, 6f * d, 6f * d, stroke);
+        float rad = r[2] * 0.11f; // не заезжать на картинку: по ней плитка распознаётся
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(0xFFE040FB);
+        c.drawCircle(r[0], r[1], rad, fill);
+        text.setColor(0xFFFFFFFF);
+        text.setTextSize(rad * 1.4f);
+        c.drawText(String.valueOf(h.n), r[0], r[1] + rad * 0.5f, text);
     }
 
     /** Обводит место на поле по форме фигуры и саму фигуру в лотке. */

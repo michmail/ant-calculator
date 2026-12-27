@@ -16,7 +16,9 @@ final class LocalVisionBrain implements AiBrain {
     private volatile int generation;
 
     @Override public Long fingerprint(Object frame, AiTask task) {
-        return task == AiTask.TETRA && frame instanceof Bitmap ? SiteScreenReader.tetraState((Bitmap) frame) : null;
+        if (!(frame instanceof Bitmap)) return null;
+        if (task == AiTask.MAHJONG) return SiteScreenReader.mahjongState((Bitmap) frame);
+        return task == AiTask.TETRA ? SiteScreenReader.tetraState((Bitmap) frame) : null;
     }
 
     @Override public String name() { return "локальное распознавание экрана"; }
