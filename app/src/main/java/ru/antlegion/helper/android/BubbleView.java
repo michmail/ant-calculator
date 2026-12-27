@@ -17,7 +17,7 @@ import android.view.ViewConfiguration;
 import ru.antlegion.helper.R;
 import ru.antlegion.helper.ui.AppCore;
 
-/** Компактный плавающий индикатор MIVIX: иконка, счёт Тетрамино и мигающий статус. */
+/** Компактный плавающий индикатор MIVIX: иконка и отдельная мигающая точка статуса. */
 public final class BubbleView extends View {
     private final AppCore core;
     private final float slop;
@@ -40,8 +40,8 @@ public final class BubbleView extends View {
             if (d <= 0f) d = 1f;
             float h = getHeight() / d;
             float iconSize = Math.min(h - 12f, 56f);
-            float dotX = 7f + iconSize + 9f + 4f;
-            float dotY = h - 10f;
+            float dotX = 7f + iconSize + 8f + 4f;
+            float dotY = h * 0.5f;
             int r = (int) Math.ceil(6f * d);
             invalidate((int)(dotX * d) - r, (int)(dotY * d) - r,
                     (int)(dotX * d) + r, (int)(dotY * d) + r);
@@ -140,8 +140,7 @@ public final class BubbleView extends View {
             canvas.drawText("M", ix + iconSize * 0.32f, iy + iconSize * 0.68f, text);
         }
 
-        float tx = ix + iconSize + 9f;
-        float right = w - 8f;
+        float tx = ix + iconSize + 8f;
         text.setTextAlign(Paint.Align.LEFT);
         boolean aiActive = core.ai.state() != ru.antlegion.helper.ai.AiHelper.IDLE;
         long elapsed = android.os.SystemClock.uptimeMillis() - blinkStarted;
@@ -152,10 +151,7 @@ public final class BubbleView extends View {
         canvas.drawCircle(dotX, dotY, 4f, fill);
         fill.setColor((Math.min(255, alpha + 35) << 24) | 0x0038E66B);
         canvas.drawCircle(dotX, dotY, 2.2f, fill);
-        text.setColor(0xFFBDEFCB);
-        text.setTextSize(9f);
-        canvas.drawText("РАБОТАЕТ", tx + 11f, h - 7f, text);
-        canvas.restore();
+                canvas.restore();
     }
 
     private void press(boolean on) {
