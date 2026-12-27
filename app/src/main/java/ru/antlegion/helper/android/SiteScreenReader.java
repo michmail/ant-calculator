@@ -5,6 +5,8 @@ import ru.antlegion.helper.ai.AiDecision;
 import ru.antlegion.helper.ai.AiAction;
 import ru.antlegion.helper.ai.TetraVision;
 import ru.antlegion.helper.ai.TetraPlanner;
+import ru.antlegion.helper.ai.MahjongVision;
+import ru.antlegion.helper.core.MahjongCore;
 import ru.antlegion.helper.core.FlowerCore;
 import ru.antlegion.helper.core.TetraCore;
 
@@ -49,6 +51,25 @@ final class SiteScreenReader {
         if (unknown > 0) out.append("\nНеуверенных клеток: ").append(unknown).append(" — проверьте распознавание.");
         out.append("\nРаспознано на устройстве; для выбора подсказки учитываются все три типа войск, так как активная кнопка не всегда читается с игрового кадра.");
         return AiDecision.done(out.toString());
+    }
+
+    /** Локальное чтение тройного Mahjong: только уверенно найденная плитка получает подсказку. */
+    static AiDecision mahjong(Bitmap image) {
+        if (image == null) return AiDecision.waitAndLook("Mahjong: ожидаю кадр игры.");
+        int w=image.getWidth(), h=image.getHeight();
+        int[] pixels=new int[w*h];
+        image.getPixels(pixels,0,w,0,0,w,h);
+        MahjongVision.Reading reading=MahjongVision.read(pixels,w,h);
+        if (reading==null) return AiDecision.waitAndLook("Mahjong: не удалось уверенно выделить плитки и рисунки. Покажите игровое поле целиком без анимации.");
+        MahjongCore.Plan plan=MahjongCore.plan(reading.tiles,7);
+        if (plan.firstMove<0 || reading.tiles.size()<=plan.firstMove) {
+            return AiDecision.waitAndLook("Mahjong: раскладка найдена ("+reading.tiles.size()+" плиток), но безопасный ход не подтверждён.");
+        }
+        MahjongCore.Tile tile=reading.tiles.get(plan.firstMove);
+        AiAction action=AiAction.tap(tile.x+tile.w/2f,tile.y+tile.h/2f,
+            "Mahjong: выбрать плитку для сборки троек");
+        String state=plan.solved ? "найдена последовательность очистки" : "подобран безопасный первый ход";
+        return AiDecision.act("Mahjong: "+reading.tiles.size()+" плиток распознано; "+state+".",action);
     }
 
     private static String unitName(String id) {

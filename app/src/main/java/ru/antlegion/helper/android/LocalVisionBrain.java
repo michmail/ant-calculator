@@ -33,6 +33,8 @@ final class LocalVisionBrain implements AiBrain {
                     Bitmap image=(Bitmap)obs.frame;
                     if (obs.task == AiTask.TETRA) {
                         result = SiteScreenReader.tetra(image);
+                    } else if (obs.task == AiTask.MAHJONG) {
+                        result = SiteScreenReader.mahjong(image);
                     } else if (obs.task == AiTask.FLOWER) {
                         result = SiteScreenReader.flower(image);
                     } else if (obs.task == AiTask.TRAP) {
