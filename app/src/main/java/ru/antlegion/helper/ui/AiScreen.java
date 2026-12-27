@@ -97,9 +97,7 @@ public final class AiScreen {
         if (!editable) ui.enabled = false;
         ui.cardBegin();
         ui.heading("В какой игре подсказывать");
-        // Временно оставлена только задача «Тетрамино»; остальные варианты скрыты.
-        ai.task = AiTask.TETRA;
-        AiTask[] all = {AiTask.TETRA};
+        AiTask[] all = {AiTask.TETRA, AiTask.MAHJONG};
         float bw = (ui.w - ui.gap) / 2f, bh = 48f;
         for (int i = 0; i < all.length; i++) {
             float bx = ui.x + (i % 2) * (bw + ui.gap), by = ui.y + (i / 2) * (bh + ui.gap);
