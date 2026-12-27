@@ -16,7 +16,7 @@ import ru.antlegion.helper.core.TetraCore;
  * Размещения фигур и линии поля заранее переводятся в две 64-битные маски.
  */
 public final class TetraPlanner {
-    private static final int BEAM_WIDTH = 96;
+    private static final int BEAM_WIDTH = 192;
     private static final int CLEAR_WEIGHT = 120;
     private static final long[][][] PLACES = places();
     private static final long[][] LINES = lines();
@@ -275,7 +275,52 @@ public final class TetraPlanner {
             }
             score += fits == 0 ? -120 : fits * 10;
         }
-        return score;
+        return score - deadPocketPenalty(lo, hi, used, options);
+    }
+
+    /** Penalize empty connected pockets that cannot hold any remaining tray piece. */
+    private static int deadPocketPenalty(long lo, long hi, long used, List<Placement>[] options) {
+        boolean[] seen = new boolean[81];
+        int[] queue = new int[81];
+        int penalty = 0;
+        for (int start = 0; start < 81; start++) {
+            if (seen[start] || isSet(lo, hi, start)) continue;
+            long regionLo = 0L, regionHi = 0L;
+            int head = 0, tail = 0, size = 0;
+            queue[tail++] = start;
+            seen[start] = true;
+            while (head < tail) {
+                int p = queue[head++];
+                size++;
+                if (p < 64) regionLo |= 1L << p;
+                else regionHi |= 1L << (p - 64);
+                int r = p / 9, col = p % 9;
+                if (r > 0) tail = enqueue(p - 9, seen, queue, tail, lo, hi);
+                if (r < 8) tail = enqueue(p + 9, seen, queue, tail, lo, hi);
+                if (col > 0) tail = enqueue(p - 1, seen, queue, tail, lo, hi);
+                if (col < 8) tail = enqueue(p + 1, seen, queue, tail, lo, hi);
+            }
+            boolean usable = false;
+            for (int slot = 0; slot < options.length && !usable; slot++) {
+                if ((used & (1L << slot)) != 0L) continue;
+                for (Placement p : options[slot]) {
+                    if ((p.lo & regionLo) == p.lo && (p.hi & regionHi) == p.hi) {
+                        usable = true;
+                        break;
+                    }
+                }
+            }
+            if (!usable) penalty += Math.min(size, 9) * 22;
+        }
+        return penalty;
+    }
+
+    private static int enqueue(int p, boolean[] seen, int[] queue, int tail, long lo, long hi) {
+        if (!seen[p] && !isSet(lo, hi, p)) {
+            seen[p] = true;
+            queue[tail++] = p;
+        }
+        return tail;
     }
 
     private static boolean isSet(long lo, long hi, int index) {
