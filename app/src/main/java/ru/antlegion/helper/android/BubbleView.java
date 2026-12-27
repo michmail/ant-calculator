@@ -1,30 +1,58 @@
 package ru.antlegion.helper.android;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
-import ru.antlegion.helper.ui.BubbleScreen;
-import ru.antlegion.helper.ui.Ui;
+import java.text.NumberFormat;
+import java.util.Locale;
 
-/** Круглый полупрозрачный шарик МОД: нажатие открывает панель, перетаскивание двигает шарик. */
+import ru.antlegion.helper.R;
+import ru.antlegion.helper.ui.AppCore;
+
+/** Компактный плавающий индикатор MIVIX: иконка, счёт Тетрамино и мигающий статус. */
 public final class BubbleView extends View {
-    private final Ui ui = new Ui();
-    private final BubbleScreen screen = new BubbleScreen();
-    private final AndroidGfx gfx = new AndroidGfx();
+    private final AppCore core;
     private final float slop;
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF rect = new RectF();
+    private final Path clip = new Path();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Bitmap icon;
+    private final Runnable scoreListener = new Runnable() {
+        @Override public void run() { invalidate(); }
+    };
+    private final Runnable blink = new Runnable() {
+        @Override public void run() {
+            invalidate();
+            if (isAttachedToWindow()) handler.postDelayed(this, 480L);
+        }
+    };
     private DragHost host;
     private Runnable onTap;
     private float downRawX, downRawY;
-    private boolean dragging;
+    private boolean dragging, pressed;
+    private long blinkStarted;
 
-    public BubbleView(Context context) {
+    public BubbleView(Context context, AppCore core) {
         super(context);
+        this.core = core;
         slop = ViewConfiguration.get(context).getScaledTouchSlop() * 1.5f;
-        setContentDescription("МОД Ant Legion Helper");
+        icon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_photo);
+        setContentDescription("MIVIX — очки Тетрамино и статус мода. Нажмите, чтобы открыть меню.");
         setFocusable(false);
+        fill.setStyle(Paint.Style.FILL);
+        text.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
     }
 
     public void setHost(DragHost host, Runnable onTap) {
@@ -32,36 +60,97 @@ public final class BubbleView extends View {
         this.onTap = onTap;
     }
 
-    @Override
-    protected void onDraw(Canvas canvas) {
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        blinkStarted = android.os.SystemClock.uptimeMillis();
+        core.addListener(scoreListener);
+        handler.removeCallbacks(blink);
+        handler.post(blink);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        handler.removeCallbacks(blink);
+        core.removeListener(scoreListener);
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
         float d = getResources().getDisplayMetrics().density;
         if (d <= 0f) d = 1f;
         float w = getWidth() / d, h = getHeight() / d;
         if (w < 1f || h < 1f) return;
-        gfx.begin(canvas, d);
-        try {
-            ui.runFrame(screen, gfx, w, h, true);
-            ui.flushTo(gfx);
-        } finally {
-            gfx.end();
+        canvas.save();
+        canvas.scale(d, d);
+        float radius = 15f;
+        rect.set(0.8f, 0.8f, w - 0.8f, h - 0.8f);
+        fill.setColor(pressed ? 0xF51A1010 : 0xE91A1010);
+        canvas.drawRoundRect(rect, radius, radius, fill);
+        fill.setStyle(Paint.Style.STROKE);
+        fill.setStrokeWidth(1.35f);
+        fill.setColor(0xD9D99543);
+        canvas.drawRoundRect(rect, radius, radius, fill);
+        fill.setStyle(Paint.Style.FILL);
+
+        float iconSize = Math.min(h - 12f, 56f);
+        float ix = 7f, iy = (h - iconSize) * 0.5f;
+        rect.set(ix, iy, ix + iconSize, iy + iconSize);
+        if (icon != null && !icon.isRecycled()) {
+            clip.reset();
+            clip.addRoundRect(rect, 10f, 10f, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clip);
+            fill.setColor(0xFFFFFFFF);
+            canvas.drawBitmap(icon, null, rect, fill);
+            canvas.restore();
+        } else {
+            fill.setColor(0xFF3A2118);
+            canvas.drawRoundRect(rect, 10f, 10f, fill);
+            text.setColor(0xFFFFD18A);
+            text.setTextSize(20f);
+            canvas.drawText("M", ix + iconSize * 0.32f, iy + iconSize * 0.68f, text);
         }
+
+        float tx = ix + iconSize + 9f;
+        float right = w - 8f;
+        text.setTextAlign(Paint.Align.LEFT);
+        text.setColor(0xFFFFE7BD);
+        text.setTextSize(9f);
+        canvas.drawText("ОБЩИЕ ОЧКИ", tx, 17f, text);
+
+        String score = NumberFormat.getIntegerInstance(Locale.getDefault()).format(Math.max(0, core.tetra.score));
+        text.setColor(0xFFFFFFFF);
+        text.setTextSize(19f);
+        float maxWidth = Math.max(12f, right - tx);
+        while (text.measureText(score) > maxWidth && text.getTextSize() > 12f) text.setTextSize(text.getTextSize() - 1f);
+        canvas.drawText(score, tx, Math.min(h - 7f, 41f), text);
+
+        long elapsed = android.os.SystemClock.uptimeMillis() - blinkStarted;
+        float pulse = 0.35f + 0.65f * (0.5f + 0.5f * (float)Math.sin(elapsed * Math.PI / 480.0));
+        int alpha = Math.max(70, Math.min(255, (int)(pulse * 255f)));
+        fill.setColor((alpha << 24) | 0x0038E66B);
+        float dotX = tx + 4f, dotY = h - 10f;
+        canvas.drawCircle(dotX, dotY, 4f, fill);
+        fill.setColor((Math.min(255, alpha + 35) << 24) | 0x0038E66B);
+        canvas.drawCircle(dotX, dotY, 2.2f, fill);
+        text.setColor(0xFFBDEFCB);
+        text.setTextSize(9f);
+        canvas.drawText("РАБОТАЕТ", tx + 11f, h - 7f, text);
+        canvas.restore();
     }
 
     private void press(boolean on) {
-        if (screen.pressed != on) {
-            screen.pressed = on;
+        if (pressed != on) {
+            pressed = on;
             invalidate();
         }
     }
 
-    @Override
-    public boolean performClick() {
+    @Override public boolean performClick() {
         super.performClick();
         return true;
     }
 
-    @Override
-    public boolean onTouchEvent(MotionEvent e) {
+    @Override public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downRawX = e.getRawX();
