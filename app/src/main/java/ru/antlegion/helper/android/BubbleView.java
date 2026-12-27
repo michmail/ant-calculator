@@ -27,9 +27,15 @@ public final class BubbleView extends View {
     private final Path clip = new Path();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Bitmap icon;
+    private final Runnable aiStateListener = new Runnable() {
+        @Override public void run() {
+            syncBlink();
+        }
+    };
     private final Runnable blink = new Runnable() {
         @Override public void run() {
-            // Перерисовываем только область индикатора, а не всю плавающую панель.
+            if (!isAttachedToWindow() || core.ai.state() == ru.antlegion.helper.ai.AiHelper.IDLE) return;
+            // Перерисовываем только область зелёной точки, не всю плавающую панель.
             float d = getResources().getDisplayMetrics().density;
             if (d <= 0f) d = 1f;
             float h = getHeight() / d;
@@ -39,7 +45,7 @@ public final class BubbleView extends View {
             int r = (int) Math.ceil(6f * d);
             invalidate((int)(dotX * d) - r, (int)(dotY * d) - r,
                     (int)(dotX * d) + r, (int)(dotY * d) + r);
-            if (isAttachedToWindow()) handler.postDelayed(this, 480L);
+            handler.postDelayed(this, 480L);
         }
     };
     private DragHost host;
@@ -66,14 +72,36 @@ public final class BubbleView extends View {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        blinkStarted = android.os.SystemClock.uptimeMillis();
-        handler.removeCallbacks(blink);
-        handler.post(blink);
+        core.ai.addListener(aiStateListener);
+        syncBlink();
     }
 
     @Override protected void onDetachedFromWindow() {
         handler.removeCallbacks(blink);
+        core.ai.removeListener(aiStateListener);
         super.onDetachedFromWindow();
+    }
+
+    /** Мигает только во время активной подсказки/решателя; после очистки точка горит ровно. */
+    private void syncBlink() {
+        handler.removeCallbacks(blink);
+        if (isAttachedToWindow() && core.ai.state() != ru.antlegion.helper.ai.AiHelper.IDLE) {
+            blinkStarted = android.os.SystemClock.uptimeMillis();
+            handler.post(blink);
+        }
+        invalidateDot();
+    }
+
+    private void invalidateDot() {
+        float d = getResources().getDisplayMetrics().density;
+        if (d <= 0f) d = 1f;
+        float h = getHeight() / d;
+        float iconSize = Math.min(h - 12f, 56f);
+        float dotX = 7f + iconSize + 9f + 4f;
+        float dotY = h - 10f;
+        int r = (int) Math.ceil(6f * d);
+        invalidate((int)(dotX * d) - r, (int)(dotY * d) - r,
+                (int)(dotX * d) + r, (int)(dotY * d) + r);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -115,8 +143,9 @@ public final class BubbleView extends View {
         float tx = ix + iconSize + 9f;
         float right = w - 8f;
         text.setTextAlign(Paint.Align.LEFT);
+        boolean aiActive = core.ai.state() != ru.antlegion.helper.ai.AiHelper.IDLE;
         long elapsed = android.os.SystemClock.uptimeMillis() - blinkStarted;
-        float pulse = 0.35f + 0.65f * (0.5f + 0.5f * (float)Math.sin(elapsed * Math.PI / 480.0));
+        float pulse = aiActive ? 0.35f + 0.65f * (0.5f + 0.5f * (float)Math.sin(elapsed * Math.PI / 480.0)) : 1f;
         int alpha = Math.max(70, Math.min(255, (int)(pulse * 255f)));
         fill.setColor((alpha << 24) | 0x0038E66B);
         float dotX = tx + 4f, dotY = h - 10f;
