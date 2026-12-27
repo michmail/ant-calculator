@@ -88,7 +88,7 @@ public final class MahjongVision {
         for(int y=top;y<bottom;y+=stepY) {
             for(int x=left;x+tw<right;x+=stepX) {
                 float score=faceScore(p,w,x,y,tw,th);
-                if(score<.31f) continue;
+                if(score<.58f) continue;
                 Face f=new Face(x,y,tw,th,score,fingerprint(p,w,x,y,tw,th));
                 int duplicate=-1;
                 for(int i=0;i<candidates.size();i++) {
@@ -118,19 +118,33 @@ public final class MahjongVision {
         return result;
     }
 
-    /** White card interior is mostly bright and nearly neutral; artwork is allowed any color. */
+    /** A real tile has a continuous pale inner frame; background fragments do not. */
     private static float faceScore(int[] p,int w,int x,int y,int tw,int th) {
-        int good=0,total=0;
+        int inside=0,total=0;
         for(int gy=0;gy<7;gy++) for(int gx=0;gx<7;gx++) {
             int px=x+Math.round(tw*(.10f+gx*.133f));
             int py=y+Math.round(th*(.09f+gy*.137f));
-            int c=p[py*w+px];
-            int r=(c>>16)&255,g=(c>>8)&255,b=c&255;
-            int max=Math.max(r,Math.max(g,b)), min=Math.min(r,Math.min(g,b));
-            if(luma(c)>172 && max-min<82) good++;
+            if(pale(p[py*w+px])) inside++;
             total++;
         }
-        return good/(float)total;
+        int edge=0,edgeTotal=0;
+        float[] q={.16f,.50f,.84f};
+        for(float t:q) {
+            if(pale(p[(y+Math.round(th*.14f))*w+x+Math.round(tw*t)])) edge++;
+            if(pale(p[(y+Math.round(th*.86f))*w+x+Math.round(tw*t)])) edge++;
+            if(pale(p[(y+Math.round(th*t))*w+x+Math.round(tw*.14f)])) edge++;
+            if(pale(p[(y+Math.round(th*t))*w+x+Math.round(tw*.86f)])) edge++;
+            edgeTotal+=4;
+        }
+        float border=edge/(float)edgeTotal;
+        if(border<.67f) return 0f;
+        return .55f*(inside/(float)total)+.45f*border;
+    }
+
+    private static boolean pale(int c) {
+        int r=(c>>16)&255,g=(c>>8)&255,b=c&255;
+        int max=Math.max(r,Math.max(g,b)), min=Math.min(r,Math.min(g,b));
+        return luma(c)>172 && max-min<82;
     }
 
     /** Central 60% of the picture, sampled as a 6x6 RGB grid to distinguish artwork. */
