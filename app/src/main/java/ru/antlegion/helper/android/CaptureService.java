@@ -35,7 +35,7 @@ public class CaptureService extends Service {
         @Override public void run() {
             if (TestMode.isExpired()) { ScreenCapture.get().stop(CaptureService.this); leave(); return; }
             deadlineTicks++;
-            if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+            if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(this, ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
                 @Override public void run() { ScreenCapture.get().stop(CaptureService.this); leave(); }
             });
             deadlineHandler.postDelayed(this, 1000L);
