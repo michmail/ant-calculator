@@ -11,6 +11,9 @@ public interface Gfx {
 
     void clipRect(float x, float y, float w, float h);
 
+    /** Нарисовать штатную иконку приложения с квадратным размером size. */
+    void appIcon(float x, float y, float size);
+
     void fillRect(float x, float y, float w, float h, int argb);
 
     void fillRoundRect(float x, float y, float w, float h, float r, int argb);
