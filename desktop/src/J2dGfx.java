@@ -55,6 +55,12 @@ public class J2dGfx implements Gfx {
         g.setTransform((AffineTransform) o[1]);
     }
     public void clipRect(float x, float y, float w, float h) { g.clip(new Rectangle2D.Float(x, y, w, h)); }
+    public void appIcon(float x, float y, float size) {
+        g.setColor(col(0xFFFFB21F));
+        g.fill(new RoundRectangle2D.Float(x, y, size, size, size * 0.22f, size * 0.22f));
+        g.setColor(col(0xFF2B1906));
+        g.fill(new Ellipse2D.Float(x + size * 0.28f, y + size * 0.28f, size * 0.44f, size * 0.44f));
+    }
     public void fillRect(float x, float y, float w, float h, int c) { g.setColor(col(c)); g.fill(new Rectangle2D.Float(x, y, w, h)); }
     public void fillRoundRect(float x, float y, float w, float h, float r, int c) {
         g.setColor(col(c)); g.fill(new RoundRectangle2D.Float(x, y, w, h, r * 2, r * 2));
