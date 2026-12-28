@@ -1,10 +1,5 @@
 name: Сборка APK
 
-# Для каждой ветки выполняется только самая свежая сборка.
-concurrency:
-  group: mivix-apk-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   workflow_dispatch:
   push:
@@ -131,8 +126,6 @@ jobs:
           scp -o BatchMode=yes "$APK_FILE" "$REMOTE:$VPS_UPDATE_PATH/$APK_NAME"
           scp -o BatchMode=yes "$RUNNER_TEMP/latest.json" "$REMOTE:$VPS_UPDATE_PATH/latest.json.tmp"
           ssh -o BatchMode=yes "$REMOTE" "mv '$VPS_UPDATE_PATH/latest.json.tmp' '$VPS_UPDATE_PATH/latest.json'"
-          # Оставляем на сервере только APK, на который указывает актуальный latest.json.
-          ssh -o BatchMode=yes "$REMOTE" "find '$VPS_UPDATE_PATH' -maxdepth 1 -type f -name 'mivix-*.apk' ! -name '$APK_NAME' -delete"
 
           echo "Опубликовано: $APK_NAME (versionCode $VERSION_CODE)"
           echo "SHA-256: $APK_SHA256"
