@@ -64,7 +64,6 @@ public class MainActivity extends Activity implements Shell.Platform {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (TestMode.isExpired()) { showExpired(); return; }
         TestMode.ensureAccess(this, new Runnable() {
             @Override public void run() { startApplication(savedInstanceState); }
         });
@@ -79,6 +78,8 @@ public class MainActivity extends Activity implements Shell.Platform {
         setContentView(view);
         applyBars();
         handleIntent(getIntent());
+        deadlineHandler.removeCallbacks(deadlineWatch);
+        deadlineHandler.post(deadlineWatch);
         TestMode.checkServerStatus(this, ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
             @Override public void run() { showExpired(); }
         });
@@ -113,7 +114,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         super.onStart();
         if (core != null) core.addListener(barsListener);
         deadlineHandler.removeCallbacks(deadlineWatch);
-        deadlineHandler.post(deadlineWatch);
+        if (view != null) deadlineHandler.post(deadlineWatch);
         if (core != null) applyBars();
     }
 
@@ -127,7 +128,7 @@ public class MainActivity extends Activity implements Shell.Platform {
     @Override
     protected void onResume() {
         super.onResume();
-        if (TestMode.isExpired()) { showExpired(); return; }
+        if (view != null && TestMode.isExpired()) { showExpired(); return; }
         if (view == null || shell == null) return;
         if (updateManager != null) updateManager.resumePendingInstall();
         if (pendingCapture) {
