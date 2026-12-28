@@ -50,7 +50,7 @@ final class UpdateManager {
         WORKER.execute(new Runnable() {
             @Override public void run() {
                 try {
-                    HttpsURLConnection c = open(BASE + "latest.json");
+                    HttpsURLConnection c = open(BASE + "latest.json?check=" + System.currentTimeMillis());
                     JSONObject json;
                     try {
                         byte[] bytes = readLimited(c.getInputStream(), 65536);
@@ -194,6 +194,8 @@ final class UpdateManager {
         c.setReadTimeout(20000);
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("User-Agent", "MIVIX-Updater");
+        c.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
+        c.setRequestProperty("Pragma", "no-cache");
         c.setSSLSocketFactory(pinnedContext().getSocketFactory());
         c.setHostnameVerifier((hostname, session) -> HOST.equals(hostname));
         int code = c.getResponseCode();
