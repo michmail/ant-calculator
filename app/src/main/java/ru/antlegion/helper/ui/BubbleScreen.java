@@ -1,6 +1,6 @@
 package ru.antlegion.helper.ui;
 
-/** Картинка шарика МОД: янтарный круг с муравьём. */
+/** Картинка шарика МОД: штатная иконка приложения. */
 public final class BubbleScreen implements Ui.Screen {
     public boolean pressed;
 
@@ -10,8 +10,6 @@ public final class BubbleScreen implements Ui.Screen {
         float c = s / 2f, r = s / 2f - 2f - (pressed ? 2f : 0f);
         ui.fillCircle(c, c, r + 1.5f, 0x55000000);
         ui.fillCircle(c, c, r, Theme.AMBER_EDGE);
-        ui.fillCircle(c, c, r - 2f, Theme.AMBER_LO);
-        ui.fillCircle(c, c - r * 0.10f, r - 4f, Theme.AMBER_HI);
-        Icons.ant(ui, c, c + 0.5f, s * 0.62f, Theme.ON_AMBER);
+        ui.appIcon(c - s * 0.39f, c - s * 0.39f, s * 0.78f);
     }
 }
