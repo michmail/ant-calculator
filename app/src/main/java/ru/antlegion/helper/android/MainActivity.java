@@ -46,7 +46,7 @@ public class MainActivity extends Activity implements Shell.Platform {
             if (TestMode.isExpired()) showExpired();
             else {
                 deadlineTicks++;
-                if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+                if (deadlineTicks % 5 == 0) TestMode.checkServerStatus(this, ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
                     @Override public void run() { showExpired(); }
                 });
                 deadlineHandler.postDelayed(this, 1000L);
@@ -65,6 +65,13 @@ public class MainActivity extends Activity implements Shell.Platform {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (TestMode.isExpired()) { showExpired(); return; }
+        TestMode.ensureAccess(this, new Runnable() {
+            @Override public void run() { startApplication(savedInstanceState); }
+        });
+    }
+
+    private void startApplication(Bundle savedInstanceState) {
+        if (isFinishing() || view != null) return;
         core = App.core(this);
         shell = new Shell(core, this);
         view = new AntView(this, core, shell);
@@ -72,7 +79,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         setContentView(view);
         applyBars();
         handleIntent(getIntent());
-        TestMode.checkServerStatus(ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
+        TestMode.checkServerStatus(this, ru.antlegion.helper.ui.Config.LICENSE_API_URL, new Runnable() {
             @Override public void run() { showExpired(); }
         });
     }
