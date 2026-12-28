@@ -354,7 +354,6 @@ public final class Shell implements Ui.Screen {
         ui.cardEnd();
         if (!pf.isOverlay()) helpCard(ui);
         ui.label(CalcTexts.FOOTER_COPY, Ui.T_SMALL, true, Theme.MUTED);
-        ui.label("Версия " + pf.version() + ". Неофициальное приложение для игроков, не связано с разработчиками игры.", Ui.T_SMALL, false, Theme.MUTED);
         ui.space(20);
         ui.scrollEnd();
     }
@@ -420,9 +419,9 @@ public final class Shell implements Ui.Screen {
         ui.heading("Если МОД пропадает в игре");
         ui.doc(new String[] {
             "- Не закрывайте уведомление «МОД работает» — оно держит шарик живым.",
-            "- Для Ant Helper в настройках телефона выберите батарею «Без ограничений» и разрешите работу в фоне и автозапуск.",
+            "- Для MIVIX в настройках телефона выберите батарею «Без ограничений» и разрешите работу в фоне и автозапуск.",
             "- На Xiaomi, Huawei, Oppo, Samsung закрепите приложение в списке недавних (значок замка).",
-            "- Если шарик всё же пропал — откройте Ant Helper и снова нажмите «МОД».",
+            "- Если шарик всё же пропал — откройте MIVIX и снова нажмите «МОД».",
         });
         if (ui.button("Настройки батареи", Ui.SECONDARY)) pf.requestBatterySettings();
         ui.space(8);
