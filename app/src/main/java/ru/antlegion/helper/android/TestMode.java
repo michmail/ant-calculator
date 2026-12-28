@@ -29,10 +29,16 @@ public final class TestMode {
     private static volatile Context appContext;
     private TestMode() {}
 
+    public static void initialize(Context context) {
+        appContext = context.getApplicationContext();
+    }
+
     public static boolean isExpired() {
         Context c = appContext;
         if (c != null) {
-            long expiry = prefs(c).getLong(EXPIRY, 0L);
+            SharedPreferences p = prefs(c);
+            if (p.getString(TOKEN, "").isEmpty()) expired = true;
+            long expiry = p.getLong(EXPIRY, 0L);
             if (expiry > 0L && System.currentTimeMillis() >= expiry) expired = true;
         }
         return expired;
