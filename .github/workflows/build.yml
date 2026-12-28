@@ -1,5 +1,10 @@
 name: Сборка APK
 
+# Не допускаем одновременную публикацию разных APK на VPS.
+concurrency:
+  group: mivix-apk-deploy
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
   push:
