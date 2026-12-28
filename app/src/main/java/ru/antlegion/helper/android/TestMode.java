@@ -11,6 +11,8 @@ import android.widget.TextView;
 import android.os.Handler;
 import android.os.Looper;
 import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -22,11 +24,12 @@ public final class TestMode {
     private static final String PREFS = "mivix_license";
     private static final String TOKEN = "token";
     private static final String EXPIRY = "expires_at";
+    private static final String ROLE = "role";
     private static final String LAST_CHECK = "last_check";
     private static final long CHECK_INTERVAL = 5 * 60 * 1000L;
-    private static volatile boolean expired;
-    private static volatile boolean checking;
+    private static volatile boolean expired = true;
     private static volatile Context appContext;
+
     private TestMode() {}
 
     public static void initialize(Context context) {
@@ -35,12 +38,15 @@ public final class TestMode {
 
     public static boolean isExpired() {
         Context c = appContext;
-        if (c != null) {
-            SharedPreferences p = prefs(c);
-            if (p.getString(TOKEN, "").isEmpty()) expired = true;
-            long expiry = p.getLong(EXPIRY, 0L);
-            if (expiry > 0L && System.currentTimeMillis() >= expiry) expired = true;
-        }
+        if (c == null) return true;
+        SharedPreferences p = prefs(c);
+        String token = p.getString(TOKEN, "");
+        String role = p.getString(ROLE, "");
+        long expiry = p.getLong(EXPIRY, 0L);
+        if (token.trim().isEmpty()) expired = true;
+        else if ("admin".equals(role)) expired = false;
+        else if (!"user".equals(role) || expiry <= 0L || System.currentTimeMillis() >= expiry) expired = true;
+        else expired = false;
         return expired;
     }
 
@@ -53,21 +59,21 @@ public final class TestMode {
             return;
         }
         verify(activity, token, new Result() {
-            @Override public void done(boolean valid, boolean networkError, long expiry) {
+            @Override public void done(boolean valid, boolean networkError, long expiry, String role) {
                 if (activity.isFinishing()) return;
                 if (valid) {
-                    p.edit().putLong(EXPIRY, expiry).putLong(LAST_CHECK, System.currentTimeMillis()).apply();
+                    saveAccess(p, expiry, role);
                     expired = false;
                     onGranted.run();
                 } else if (networkError && hasCachedAccess(activity)) {
                     expired = false;
                     onGranted.run();
                 } else {
-                    p.edit().remove(TOKEN).remove(EXPIRY).apply();
+                    p.edit().remove(TOKEN).remove(EXPIRY).remove(ROLE).apply();
                     expired = true;
                     askToken(activity, onGranted, networkError
                         ? "Не удалось связаться с сервером. Проверьте интернет и повторите."
-                        : "Токен недействителен или срок подписки закончился. Введите действующий токен.");
+                        : "Токен недействителен, отключён или срок подписки закончился. Введите действующий токен.");
                 }
             }
         });
@@ -98,17 +104,18 @@ public final class TestMode {
                     return;
                 }
                 verify(activity, value, new Result() {
-                    @Override public void done(boolean valid, boolean networkError, long expiry) {
+                    @Override public void done(boolean valid, boolean networkError, long expiry, String role) {
                         if (activity.isFinishing()) return;
                         if (valid) {
-                            prefs(activity).edit().putString(TOKEN, value).putLong(EXPIRY, expiry)
-                                .putLong(LAST_CHECK, System.currentTimeMillis()).apply();
+                            SharedPreferences p = prefs(activity);
+                            p.edit().putString(TOKEN, value).apply();
+                            saveAccess(p, expiry, role);
                             expired = false;
                             onGranted.run();
                         } else {
                             askToken(activity, onGranted, networkError
                                 ? "Сервер временно недоступен. Проверьте подключение и повторите."
-                                : "Токен не принят. Проверьте его или срок подписки.");
+                                : "Токен не принят: он недействителен, отключён или истёк.");
                         }
                     }
                 });
@@ -119,19 +126,20 @@ public final class TestMode {
 
     public static void checkServerStatus(final Context context, final String endpoint, final Runnable onExpired) {
         appContext = context.getApplicationContext();
-        if (endpoint == null || endpoint.trim().isEmpty() || checking) return;
+        if (endpoint == null || endpoint.trim().isEmpty()) return;
         final SharedPreferences p = prefs(context);
         final String token = p.getString(TOKEN, "");
         if (token.isEmpty()) { expired = true; if (onExpired != null) onExpired.run(); return; }
         if (System.currentTimeMillis() - p.getLong(LAST_CHECK, 0L) < CHECK_INTERVAL) return;
         verify(context, token, new Result() {
-            @Override public void done(boolean valid, boolean networkError, long expiry) {
+            @Override public void done(boolean valid, boolean networkError, long expiry, String role) {
                 if (valid) {
-                    p.edit().putLong(EXPIRY, expiry).putLong(LAST_CHECK, System.currentTimeMillis()).apply();
+                    saveAccess(p, expiry, role);
                     expired = false;
                 } else if (!networkError) {
                     expired = true;
-                    p.edit().remove(TOKEN).remove(EXPIRY).putLong(LAST_CHECK, System.currentTimeMillis()).apply();
+                    p.edit().remove(TOKEN).remove(EXPIRY).remove(ROLE)
+                        .putLong(LAST_CHECK, System.currentTimeMillis()).apply();
                     if (onExpired != null) onExpired.run();
                 } else if (!hasCachedAccess(context)) {
                     expired = true;
@@ -141,56 +149,82 @@ public final class TestMode {
         });
     }
 
-    private interface Result { void done(boolean valid, boolean networkError, long expiry); }
+    private static void saveAccess(SharedPreferences p, long expiry, String role) {
+        p.edit().putLong(EXPIRY, expiry).putString(ROLE, role)
+            .putLong(LAST_CHECK, System.currentTimeMillis()).apply();
+    }
+
+    private interface Result {
+        void done(boolean valid, boolean networkError, long expiry, String role);
+    }
 
     private static void verify(final Context context, final String token, final Result callback) {
-        if (checking) return;
-        checking = true;
         new Thread(new Runnable() {
             @Override public void run() {
-                boolean valid = false, networkError = false;
+                boolean valid = false;
+                boolean networkError = false;
                 long expiry = 0L;
+                String role = "";
                 HttpURLConnection connection = null;
+                InputStream stream = null;
                 try {
                     connection = (HttpURLConnection) new URL(ru.antlegion.helper.ui.Config.LICENSE_API_URL).openConnection();
                     connection.setRequestMethod("POST");
-                    connection.setConnectTimeout(8000);
-                    connection.setReadTimeout(8000);
+                    connection.setConnectTimeout(10000);
+                    connection.setReadTimeout(10000);
                     connection.setDoOutput(true);
                     connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    connection.setRequestProperty("Accept", "application/json");
                     byte[] body = new JSONObject().put("token", token).toString().getBytes(StandardCharsets.UTF_8);
                     try (OutputStream out = connection.getOutputStream()) { out.write(body); }
                     int status = connection.getResponseCode();
-                    java.io.InputStream stream = status >= 200 && status < 300
+                    stream = status >= 200 && status < 300
                         ? connection.getInputStream() : connection.getErrorStream();
-                    java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-                    byte[] buffer = new byte[1024]; int count;
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[1024];
+                    int count;
                     while (stream != null && (count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
                     JSONObject response = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-                    valid = status >= 200 && status < 300 && response.optBoolean("valid", false);
-                    if (valid) {
-                        String value = response.optString("expiresAt", "");
-                        if (!value.isEmpty() && !"null".equals(value)) expiry = Instant.parse(value).toEpochMilli();
+                    boolean serverValid = status >= 200 && status < 300 && response.optBoolean("valid", false);
+                    role = response.optString("role", "").trim().toLowerCase(java.util.Locale.ROOT);
+                    String expiryValue = response.optString("expiresAt", "");
+                    if (expiryValue.isEmpty() || "null".equalsIgnoreCase(expiryValue)) {
+                        expiryValue = response.optString("expires_at", "");
                     }
+                    if (!expiryValue.isEmpty() && !"null".equalsIgnoreCase(expiryValue)) {
+                        expiry = Instant.parse(expiryValue).toEpochMilli();
+                    }
+                    // Админ имеет бессрочный доступ; пользователь обязан иметь дату окончания.
+                    valid = serverValid && (
+                        ("admin".equals(role) && expiry == 0L) ||
+                        ("user".equals(role) && expiry > System.currentTimeMillis())
+                    );
                 } catch (Exception e) {
                     networkError = true;
                 } finally {
+                    if (stream != null) try { stream.close(); } catch (Exception ignored) {}
                     if (connection != null) connection.disconnect();
-                    checking = false;
                 }
                 final boolean resultValid = valid;
                 final boolean resultNetworkError = networkError;
                 final long resultExpiry = expiry;
+                final String resultRole = role;
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
-                    @Override public void run() { callback.done(resultValid, resultNetworkError, resultExpiry); }
+                    @Override public void run() {
+                        callback.done(resultValid, resultNetworkError, resultExpiry, resultRole);
+                    }
                 });
             }
         }, "mivix-license-check").start();
     }
 
     private static boolean hasCachedAccess(Context context) {
-        long expiry = prefs(context).getLong(EXPIRY, 0L);
-        return expiry == 0L || System.currentTimeMillis() < expiry;
+        SharedPreferences p = prefs(context);
+        if (p.getString(TOKEN, "").isEmpty()) return false;
+        if ("admin".equals(p.getString(ROLE, ""))) return true;
+        long expiry = p.getLong(EXPIRY, 0L);
+        return "user".equals(p.getString(ROLE, "")) && expiry > 0L
+            && System.currentTimeMillis() < expiry;
     }
 
     private static SharedPreferences prefs(Context context) {
