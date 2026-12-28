@@ -92,7 +92,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         stopService(new Intent(this, OverlayService.class));
         stopService(new Intent(this, CaptureService.class).setAction(CaptureService.ACTION_STOP));
         TextView message = new TextView(this);
-        message.setText("ТЕСТИРОВАНИЕ ЗАВЕРШЕНО\n\nДоступ к приложению закрыт.");
+        message.setText("СРОК ДОСТУПА ЗАКОНЧИЛСЯ\n\nПодписка истекла или токен был отозван. Откройте приложение заново и введите действующий токен.");
         message.setTextColor(Color.WHITE);
         message.setTextSize(22f);
         message.setGravity(Gravity.CENTER);
