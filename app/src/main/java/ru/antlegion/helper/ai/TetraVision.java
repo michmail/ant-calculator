@@ -73,17 +73,33 @@ public final class TetraVision {
 
     // ------------------------------------------------------------------ картинка
 
+    private static int[] lumCache, blockCache;
+
+    private static int[] cache(boolean lum, int size) {
+        int[] a = lum ? lumCache : blockCache;
+        if (a == null || a.length != size) {
+            a = new int[size];
+            if (lum) lumCache = a; else blockCache = a;
+        }
+        return a;
+    }
+
     private static final class Img {
         final int[] px;
         final int w, h;
         final int[] lum, block;
 
+        /** Основной кадр: таблицы переиспользуются — кадры читаются несколько раз в секунду из одного потока. */
         Img(int[] px, int w, int h) {
+            this(px, w, h, cache(true, (w + 1) * (h + 1)), cache(false, (w + 1) * (h + 1)));
+        }
+
+        Img(int[] px, int w, int h, int[] lum, int[] block) {
             this.px = px;
             this.w = w;
             this.h = h;
-            lum = new int[(w + 1) * (h + 1)];
-            block = new int[(w + 1) * (h + 1)];
+            this.lum = lum;
+            this.block = block;
             for (int y = 0; y < h; y++) {
                 int sl = 0, sb = 0;
                 for (int x = 0; x < w; x++) {
@@ -123,52 +139,109 @@ public final class TetraVision {
     private static Reading findBoard(Img img) {
         float[] l = last;
         if (l != null && l[0] == img.w && l[1] == img.h
-            && score(img, l[2], l[3], l[4]) >= .93f && gaps(img, l[2], l[3], l[4]) >= l[5] - .06f) {
+            && score(img, l[2], l[3], l[4]) >= .86f && gaps(img, l[2], l[3], l[4]) >= l[5] - .06f) {
             return board(img, l[2], l[3], l[4]);
         }
-        float best = 0;
-        float bx = 0, by = 0, bc = 0, bestScore = 0;
-        float minCell = Math.max(16, Math.min(img.w, img.h) / 16f), maxCell = Math.min(img.w / 8.7f, img.h / 12f);
-        for (float cell = minCell; cell <= maxCell; cell += Math.max(.75f, cell / 90f)) {
+        // Три прохода: редкая сетка на уменьшенной вдвое картинке, подгонка там же, точная подгонка на полной.
+        Img small = half(img);
+        List<float[]> rough = new ArrayList<float[]>(); // {оценка, x, y, клетка} в координатах уменьшенной картинки
+        float minCell = Math.max(10, Math.min(small.w, small.h) / 16f), maxCell = Math.min(small.w / 8.7f, small.h / 12f);
+        float floor = .74f;
+        for (float cell = minCell; cell <= maxCell; cell += Math.max(.6f, cell / 45f)) {
             float side = cell * 9;
-            int step = Math.max(2, (int) (cell / 24));
-            for (float y = img.h * .04f; y + side <= img.h - cell * 2; y += step) {
-                for (float x = -cell * .2f; x + side <= img.w + cell * .2f; x += step) {
-                    float s = score(img, x, y, cell);
-                    // щели дают максимум +2 — слабые варианты дальше не считаем (так в разы быстрее)
-                    if (s < .80f || s + 2 <= best) continue;
-                    if (s < bestScore - .08f) continue;
-                    bestScore = Math.max(bestScore, s);
-                    // шахматный рисунок говорит «где поле», тёмные щели — точные размер и положение
-                    float total = s + 2 * gaps(img, x, y, cell);
-                    if (total > best) {
-                        best = total;
+            float step = Math.max(2, (int) (cell / 10));
+            for (float y = small.h * .04f; y + side <= small.h - cell * 2; y += step) {
+                for (float x = -cell * .2f; x + side <= small.w + cell * .2f; x += step) {
+                    float s = score(small, x, y, cell);
+                    if (s <= floor) continue;
+                    keep(rough, 12, s, x, y, cell);
+                    if (rough.size() == 12) floor = Math.max(floor, lowest(rough));
+                }
+            }
+        }
+        List<float[]> found = new ArrayList<float[]>(); // в координатах полной картинки
+        for (float[] f : rough) {
+            float bt = 0, bx = 0, by = 0, bc = 0;
+            // редкая сетка останавливается где-то рядом с полем: ищем щели в окрестности ±четверти клетки
+            float reach = (int) (f[3] / 4) + 1;
+            for (float c = f[3] - 1.8f; c <= f[3] + 1.8f; c += .6f) {
+                for (float y = f[2] - reach; y <= f[2] + reach; y += 2) {
+                    for (float x = f[1] - reach; x <= f[1] + reach; x += 2) {
+                        float g = gaps(small, x, y, c);
+                        if (1 + 2 * g <= bt) continue;
+                        float s = score(small, x, y, c);
+                        if (s < .78f || s + 2 * g <= bt) continue;
+                        bt = s + 2 * g;
                         bx = x;
                         by = y;
-                        bc = cell;
+                        bc = c;
+                    }
+                }
+            }
+            if (bt > 0) keep(found, 6, bt, bx * 2, by * 2, bc * 2);
+        }
+        float top = 0, rx = 0, ry = 0, rc = 0;
+        for (float[] f : found) {
+            for (float c = f[3] - 1.6f; c <= f[3] + 1.6f; c += .4f) {
+                for (float y = f[2] - 4; y <= f[2] + 4; y += 1) {
+                    for (float x = f[1] - 4; x <= f[1] + 4; x += 1) {
+                        float s = score(img, x, y, c);
+                        if (s < .80f || s + 2 <= top) continue;
+                        float total = s + 2 * gaps(img, x, y, c);
+                        if (total > top) {
+                            top = total;
+                            rx = x;
+                            ry = y;
+                            rc = c;
+                        }
                     }
                 }
             }
         }
-        if (best == 0) return null;
-        float rx = bx, ry = by, rc = bc, top = best;
-        for (float c = bc - 1f; c <= bc + 1f; c += .2f) {
-            for (float y = by - 4; y <= by + 4; y += 1) {
-                for (float x = bx - 4; x <= bx + 4; x += 1) {
-                    float s = score(img, x, y, c);
-                    if (s < .80f) continue;
-                    float total = s + 2 * gaps(img, x, y, c);
-                    if (total > top) {
-                        top = total;
-                        rx = x;
-                        ry = y;
-                        rc = c;
-                    }
-                }
-            }
-        }
+        if (top == 0) return null;
         last = new float[] {img.w, img.h, rx, ry, rc, gaps(img, rx, ry, rc)};
         return board(img, rx, ry, rc);
+    }
+
+    /** Несколько лучших и непохожих друг на друга кандидатов. */
+    private static void keep(List<float[]> found, int max, float total, float x, float y, float cell) {
+        for (float[] f : found) {
+            if (Math.abs(f[1] - x) < cell / 3 && Math.abs(f[2] - y) < cell / 3 && Math.abs(f[3] - cell) < cell / 12) {
+                if (total > f[0]) { f[0] = total; f[1] = x; f[2] = y; f[3] = cell; }
+                return;
+            }
+        }
+        if (found.size() < max) {
+            found.add(new float[] {total, x, y, cell});
+            return;
+        }
+        float[] worst = found.get(0);
+        for (float[] f : found) if (f[0] < worst[0]) worst = f;
+        if (total > worst[0]) { worst[0] = total; worst[1] = x; worst[2] = y; worst[3] = cell; }
+    }
+
+    private static float lowest(List<float[]> found) {
+        float low = Float.MAX_VALUE;
+        for (float[] f : found) low = Math.min(low, f[0]);
+        return low;
+    }
+
+    private static int[] halfPixels;
+
+    private static Img half(Img img) {
+        int w = img.w / 2, h = img.h / 2;
+        if (halfPixels == null || halfPixels.length != w * h) halfPixels = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * 2 * img.w + x * 2;
+                int a = img.px[i], b = img.px[i + 1], c = img.px[i + img.w], d = img.px[i + img.w + 1];
+                int r = (((a >> 16) & 255) + ((b >> 16) & 255) + ((c >> 16) & 255) + ((d >> 16) & 255)) >> 2;
+                int g = (((a >> 8) & 255) + ((b >> 8) & 255) + ((c >> 8) & 255) + ((d >> 8) & 255)) >> 2;
+                int bl = ((a & 255) + (b & 255) + (c & 255) + (d & 255)) >> 2;
+                halfPixels[y * w + x] = 0xff000000 | r << 16 | g << 8 | bl;
+            }
+        }
+        return new Img(halfPixels, w, h, new int[(w + 1) * (h + 1)], new int[(w + 1) * (h + 1)]);
     }
 
     private static Reading board(Img img, float rx, float ry, float rc) {

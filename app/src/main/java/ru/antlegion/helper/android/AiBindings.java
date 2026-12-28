@@ -16,7 +16,8 @@ final class AiBindings {
         final Handler main = new Handler(Looper.getMainLooper());
 
         // Локальное распознавание: кадры остаются на устройстве, сетевых запросов нет.
-        core.ai.setBrain(new LocalVisionBrain());
+        final LocalVisionBrain brain = new LocalVisionBrain();
+        core.ai.setBrain(brain);
 
         core.ai.setFrameSource(new FrameSource() {
             @Override
@@ -34,23 +35,26 @@ final class AiBindings {
                 final ScreenCapture cap = ScreenCapture.get();
                 // Не скрываем окна поверх игры при каждом кадре: это вызывало заметное мигание
                 // панели и контуров. Берём актуальный кадр напрямую, не трогая видимость интерфейса.
-                cap.grabFresh(500L, new ScreenCapture.FrameListener() {
+                cap.grabFresh(120L, new ScreenCapture.FrameListener() {
                     @Override
-                    public void onFrame(Bitmap b) {
-                        if (b == null) cb.onFrame(null, 0, 0, 1f);
-                        else cb.onFrame(b, b.getWidth(), b.getHeight(), cap.scale());
+                    public void onFrame(final Bitmap b) {
+                        if (b == null) {
+                            cb.onFrame(null, 0, 0, 1f);
+                            return;
+                        }
+                        final int w = b.getWidth(), h = b.getHeight();
+                        brain.prepare(b, core.ai.task, new Runnable() {
+                            @Override public void run() {
+                                cb.onFrame(b, w, h, cap.scale()); // AiHelper сам переведёт в основной поток
+                            }
+                        });
                     }
                 });
             }
 
             @Override
             public void release(Object frame) {
-                if (frame instanceof Bitmap) {
-                    try {
-                        ((Bitmap) frame).recycle();
-                    } catch (RuntimeException ignored) {
-                    }
-                }
+                if (frame instanceof Bitmap) ScreenCapture.get().reuse((Bitmap) frame);
             }
         });
     }

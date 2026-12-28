@@ -236,7 +236,7 @@ public class OverlayService extends Service {
         @Override
         public void run() {
             if (hintView != null) hintView.invalidate();
-            boolean a = core.ai.showing();
+            boolean a = core.ai.showing() || core.ai.busy();
             if (a != aiNotified) {
                 aiNotified = a;
                 refreshNotification();

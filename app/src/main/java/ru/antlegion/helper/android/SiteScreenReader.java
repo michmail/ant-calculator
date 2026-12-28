@@ -7,6 +7,7 @@ import ru.antlegion.helper.ai.TetraVision;
 import ru.antlegion.helper.ai.TetraPlanner;
 import ru.antlegion.helper.ai.MahjongVision;
 import ru.antlegion.helper.core.MahjongCore;
+import ru.antlegion.helper.core.MahjongSolver;
 import ru.antlegion.helper.core.FlowerCore;
 import ru.antlegion.helper.core.TetraCore;
 
@@ -55,18 +56,18 @@ final class SiteScreenReader {
 
     private static volatile MahjongVision.Reading mahjongShown;
     private static volatile long mahjongHash;
-    private static volatile float[] mahjongTarget;
 
-    private static MahjongVision.Reading mahjongRead(Bitmap image) {
+    /** covered=false — только светлые плитки и лоток: этого хватает, чтобы заметить ход. */
+    private static MahjongVision.Reading mahjongRead(Bitmap image, boolean covered) {
         int w=image.getWidth(), h=image.getHeight();
-        int[] pixels=new int[w*h];
+        int[] pixels=buffer(w*h);
         image.getPixels(pixels,0,w,0,0,w,h);
-        return MahjongVision.read(pixels,w,h);
+        return covered ? MahjongVision.read(pixels,w,h) : MahjongVision.readBright(pixels,w,h);
     }
 
     /** Состояние поля для AiHelper: анимированный фон его не меняет. */
     static Long mahjongState(Bitmap image) {
-        MahjongVision.Reading now=mahjongRead(image);
+        MahjongVision.Reading now=mahjongRead(image,false);
         if(now==null) return Long.valueOf(-1L);
         MahjongVision.Reading old=mahjongShown;
         if(old!=null && same(old,now)) return Long.valueOf(mahjongHash);
@@ -113,27 +114,31 @@ final class SiteScreenReader {
     static AiDecision mahjong(Bitmap image) {
         if (image == null) return AiDecision.waitAndLook("Маджонг: ожидаю кадр игры.");
         mahjongShown=null;
-        MahjongVision.Reading r=mahjongRead(image);
+        MahjongVision.Reading r=mahjongRead(image,true);
         if (r==null) return AiDecision.waitAndLook("Маджонг: не вижу плиток. Откройте поле целиком.");
-        int preferred=mahjongTarget==null?-1:MahjongVision.find(r.types,mahjongTarget);
-        MahjongCore.Advice advice=MahjongCore.advise(r.tiles,r.trayTypes,r.reveal,7,preferred);
-        mahjongHash=hash(r);
-        mahjongShown=r;
-        if (advice.moves.length==0) {
-            return AiDecision.waitAndLook("Лоток почти полон, тройки нет. Не нажимайте — используйте «Возврат» или «Обновление».");
-        }
-        mahjongTarget=r.types.get(r.tiles.get(advice.moves[0]).type);
+        int n=r.tiles.size();
+        int[] type=new int[n];
+        for(int i=0;i<n;i++) type[i]=r.tiles.get(i).type;
+        // сначала путь с запасной ячейкой в лотке (на случай невидимых плиток), если его нет — все 7
+        MahjongSolver.Plan plan=MahjongSolver.solve(type,r.blockers,r.free,r.trayTypes,6,250);
+        if(!plan.complete) plan=MahjongSolver.solve(type,r.blockers,r.free,r.trayTypes,7,600);
+        MahjongVision.Reading seen=mahjongRead(image,false);
+        if(seen!=null) { mahjongHash=hash(seen); mahjongShown=seen; }
+        // подсвечиваем ближайшие ходы плана, пока они светлые (нажимаются прямо сейчас)
         List<AiAction> actions=new ArrayList<AiAction>();
-        for (int i:advice.moves) {
+        for (int i:plan.moves) {
+            if(!r.free[i] || actions.size()==3) break;
             MahjongCore.Tile tile=r.tiles.get(i);
             AiAction action=AiAction.tap(tile.x+tile.w/2f,tile.y+tile.h/2f,"Нажмите обведённую плитку");
             action.cells=new float[0][3];
             action.source=new float[] {tile.x, tile.y, tile.w, tile.h};
             actions.add(action);
         }
-        String text=advice.triple
-            ? (advice.moves.length>1 ? "Тройка: нажмите плитки по номерам." : "Нажмите плитку 1 — тройка соберётся.")
-            : "Готовой тройки нет: откройте плитку 1.";
+        if (actions.isEmpty()) {
+            return AiDecision.waitAndLook("Безопасного хода нет. Используйте «Возврат» или «Обновление».");
+        }
+        String text=plan.complete ? "Путь найден: нажимайте по номерам."
+            : "Нажимайте по номерам (путь до конца пока не найден).";
         return AiDecision.act(text,actions);
     }
 
@@ -148,13 +153,21 @@ final class SiteScreenReader {
     }
 
     /** Позиция, для которой сейчас показана обводка. */
+    private static int[] pixelBuffer;
+
+    /** Один буфер кадра на все проверки (вызывается только из потока распознавания). */
+    private static synchronized int[] buffer(int size) {
+        if(pixelBuffer==null || pixelBuffer.length!=size) pixelBuffer=new int[size];
+        return pixelBuffer;
+    }
+
     private static volatile TetraVision.Reading shown;
 
     static Long tetraState(Bitmap image) {
         TetraVision.Reading s=shown;
         if(s==null) return null;
         int w=image.getWidth(), h=image.getHeight();
-        int[] pixels=new int[w*h];
+        int[] pixels=buffer(w*h);
         image.getPixels(pixels,0,w,0,0,w,h);
         TetraVision.Reading now=TetraVision.peek(pixels,w,h);
         if(now==null) return Long.valueOf(-1L); // ушли из мини-игры или идёт анимация
@@ -166,7 +179,7 @@ final class SiteScreenReader {
     static AiDecision tetra(Bitmap image) {
         shown=null;
         int w=image.getWidth(), h=image.getHeight();
-        int[] pixels=new int[w*h];
+        int[] pixels=buffer(w*h);
         image.getPixels(pixels,0,w,0,0,w,h);
         TetraVision.Reading v=TetraVision.read(pixels,w,h);
         if(v==null) return AiDecision.waitAndLook("Тетрамино: поле 9×9 не найдено. Откройте мини-игру целиком.");

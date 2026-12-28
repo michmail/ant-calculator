@@ -34,6 +34,7 @@ public final class AiHelper {
     private int runId;
     private int autoCount;
     private int unstable;
+    private int idle;
     private int step;
     private long lastFrameFingerprint = Long.MIN_VALUE;
     private long candidateFrameFingerprint = Long.MIN_VALUE;
@@ -233,6 +234,8 @@ public final class AiHelper {
         }
         autoCount = 0;
         step = 0;
+        idle = 0;
+        unstable = 0;
         lastFrameFingerprint = Long.MIN_VALUE;
         candidateFrameFingerprint = Long.MIN_VALUE;
         begin(delayMs);
@@ -344,9 +347,11 @@ public final class AiHelper {
             state = SHOWING;
             status = "Жду изменения экрана…";
             changed();
-            scheduleAutoPoll(id);
+            if (brain instanceof LocalBrain) scheduleAutoPoll(id, Math.min(900L, 300L + 100L * idle++));
+            else scheduleAutoPoll(id);
             return;
         }
+        idle = 0;
         // бегущая строка и анимации не дают двух одинаковых кадров — ждём не больше двух раз
         if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint && unstable < 2) {
             unstable++;
@@ -360,7 +365,7 @@ public final class AiHelper {
             state = SHOWING;
             status = "Проверяю изменение экрана…";
             changed();
-            scheduleAutoPoll(id, 400L); // перепроверяем быстро, а не через полный интервал
+            scheduleAutoPoll(id, brain instanceof LocalBrain ? 200L : 400L); // перепроверяем быстро, а не через полный интервал
             return;
         }
         lastFrameFingerprint = fingerprint;
@@ -429,8 +434,9 @@ public final class AiHelper {
     }
 
     private void scheduleAutoPoll(final int id) {
-        // Для Маджонга короткий цикл нужен, чтобы рамка быстро переходила к следующему ходу.
-        scheduleAutoPoll(id, task == AiTask.MAHJONG ? 500L : Math.max(2, refreshSec) * 1000L);
+        // Маджонг и тетрамино распознаются на телефоне — короткий цикл, чтобы подсказка не запаздывала.
+        boolean local = brain instanceof LocalBrain && (task == AiTask.MAHJONG || task == AiTask.TETRA);
+        scheduleAutoPoll(id, local ? 300L : task == AiTask.MAHJONG ? 500L : Math.max(2, refreshSec) * 1000L);
     }
 
     private void scheduleAutoPoll(final int id, long delayMs) {

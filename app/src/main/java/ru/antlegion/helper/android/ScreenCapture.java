@@ -276,25 +276,51 @@ public final class ScreenCapture {
             if (held == null) return null;
             try {
                 return toBitmap(held);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | OutOfMemoryError e) {
                 return null;
             }
         }
     }
 
-    private static Bitmap toBitmap(Image img) {
+    /** Отработанные кадры, которые можно заполнить заново (под lock). */
+    private final java.util.ArrayList<Bitmap> spare = new java.util.ArrayList<Bitmap>();
+    /** Промежуточный кадр с отступами строк (под lock). */
+    private Bitmap padded;
+
+    /** Вернуть отработанный кадр: память не выделяется заново на каждую проверку экрана. */
+    void reuse(Bitmap b) {
+        synchronized (lock) {
+            if (b.isRecycled() || spare.contains(b)) return;
+            if (spare.size() < 2 && b.getWidth() == width && b.getHeight() == height) spare.add(b);
+            else b.recycle();
+        }
+    }
+
+    private Bitmap toBitmap(Image img) {
         Image.Plane p = img.getPlanes()[0];
         ByteBuffer buf = p.getBuffer();
         int ps = p.getPixelStride(), rs = p.getRowStride();
         int w = img.getWidth(), h = img.getHeight();
-        int padded = rs / ps;
-        Bitmap bmp = Bitmap.createBitmap(padded, h, Bitmap.Config.ARGB_8888);
+        int full = rs / ps;
+        Bitmap out = null;
+        while (out == null && !spare.isEmpty()) {
+            Bitmap b = spare.remove(spare.size() - 1);
+            if (b.getWidth() == w && b.getHeight() == h) out = b;
+            else b.recycle();
+        }
+        if (out == null) out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         buf.rewind();
-        bmp.copyPixelsFromBuffer(buf);
-        if (padded == w) return bmp;
-        Bitmap crop = Bitmap.createBitmap(bmp, 0, 0, w, h);
-        bmp.recycle();
-        return crop;
+        if (full == w) {
+            out.copyPixelsFromBuffer(buf);
+        } else {
+            if (padded == null || padded.getWidth() != full || padded.getHeight() != h) {
+                if (padded != null) padded.recycle();
+                padded = Bitmap.createBitmap(full, h, Bitmap.Config.ARGB_8888);
+            }
+            padded.copyPixelsFromBuffer(buf);
+            new android.graphics.Canvas(out).drawBitmap(padded, 0, 0, null);
+        }
+        return out;
     }
 
     /**

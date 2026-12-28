@@ -10,8 +10,8 @@ android {
         applicationId 'ru.antlegion.helper'
         minSdk 26
         targetSdk 34
-        versionCode 64
-        versionName '5.10.0'
+        versionCode 67
+        versionName '5.13.0'
     }
 
     signingConfigs {

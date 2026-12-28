@@ -105,52 +105,43 @@ final class HintView extends View {
         }
     }
 
-    /** Маджонг: только рамка и номер в углу — заливка закрыла бы плитку от распознавателя. */
+    /**
+     * Маджонг: только рамка и номер, без заливки. Всё рисуется внутри плитки цветом 0xE040FB:
+     * экран захватывается вместе с метками, и распознаватель считает этот цвет частью плитки.
+     */
     private void tileFrame(Canvas c, AiHint h) {
         float[] r = h.source;
-        RectF box = new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]);
-        stroke.setStrokeWidth(4f * d);
+        float line = Math.min(4f * d, r[2] * 0.07f);
+        RectF box = new RectF(r[0] + line / 2, r[1] + line / 2, r[0] + r[2] - line / 2, r[1] + r[3] - line / 2);
+        stroke.setStrokeWidth(line);
         stroke.setColor(0xFFE040FB);
-        c.drawRoundRect(box, 6f * d, 6f * d, stroke);
-        float rad = r[2] * 0.11f; // не заезжать на картинку: по ней плитка распознаётся
+        c.drawRoundRect(box, line, line, stroke);
+        float rad = r[2] * 0.11f;
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(0xFFE040FB);
-        c.drawCircle(r[0], r[1], rad, fill);
+        c.drawCircle(r[0] + rad, r[1] + rad, rad, fill);
         text.setColor(0xFFFFFFFF);
-        text.setTextSize(rad * 1.4f);
-        c.drawText(String.valueOf(h.n), r[0], r[1] + rad * 0.5f, text);
+        text.setTextSize(rad * 1.5f);
+        c.drawText(String.valueOf(h.n), r[0] + rad, r[1] + rad * 1.5f, text);
     }
 
-    /** Обводит место на поле по форме фигуры и саму фигуру в лотке. */
+    /**
+     * Обводит клетки, куда поставить фигуру, и саму фигуру в лотке. Без заливки: экран захватывается вместе с метками,
+     * поэтому середина клетки и щели сетки должны оставаться чистыми, иначе распознаватель видит «занятые» клетки.
+     * Рамка клетки занимает полосу 15–21% от края.
+     */
     private void outline(Canvas c, AiHint h, int color) {
-        fill.setStyle(Paint.Style.FILL);
-        fill.setColor(0x66000000 | (color & 0xFFFFFF));
-        for (float[] q : h.cells) c.drawRect(q[0], q[1], q[0] + q[2], q[1] + q[2], fill);
-        if (h.cells.length == 0 && h.source != null) {
+        stroke.setColor(color);
+        for (float[] q : h.cells) {
+            float x = q[0], y = q[1], s = q[2], in = s * .18f;
+            stroke.setStrokeWidth(s * .06f);
+            c.drawRect(x + in, y + in, x + s - in, y + s - in, stroke);
+        }
+        if (h.source != null) {
             float[] r = h.source;
-            c.drawRoundRect(new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]), 8f * d, 8f * d, fill);
+            stroke.setStrokeWidth(3f * d);
+            c.drawRoundRect(new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]), 8f * d, 8f * d, stroke);
         }
-        // сначала тёмная подложка, потом яркая линия; общие стороны соседних клеток не рисуются
-        for (int pass = 0; pass < 2; pass++) {
-            stroke.setStrokeWidth((pass == 0 ? 6f : 3f) * d);
-            stroke.setColor(pass == 0 ? 0xCC000000 : 0xFFFFFFFF);
-            for (float[] q : h.cells) {
-                float x = q[0], y = q[1], s = q[2];
-                if (!has(h, x, y - s, s)) c.drawLine(x, y, x + s, y, stroke);
-                if (!has(h, x, y + s, s)) c.drawLine(x, y + s, x + s, y + s, stroke);
-                if (!has(h, x - s, y, s)) c.drawLine(x, y, x, y + s, stroke);
-                if (!has(h, x + s, y, s)) c.drawLine(x + s, y, x + s, y + s, stroke);
-            }
-            if (h.source != null) {
-                float[] r = h.source;
-                c.drawRoundRect(new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]), 8f * d, 8f * d, stroke);
-            }
-        }
-    }
-
-    private static boolean has(AiHint h, float x, float y, float s) {
-        for (float[] q : h.cells) if (Math.abs(q[0] - x) < s / 2 && Math.abs(q[1] - y) < s / 2) return true;
-        return false;
     }
 
     /** Плашка с пояснением сверху экрана. */
