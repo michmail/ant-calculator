@@ -148,7 +148,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         core.store.put("crash.last", "");
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("Ant Helper: отчёт об ошибке", s));
+            cm.setPrimaryClip(ClipData.newPlainText("MIVIX: отчёт об ошибке", s));
             Sys.toast(this, "Прошлый запуск завершился ошибкой. Отчёт скопирован — вставьте его в чат с Claude");
         } catch (RuntimeException ignored) {
         }
@@ -245,7 +245,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         if (!Settings.canDrawOverlays(this)) {
             pendingStart = true;
-            Sys.toast(this, "Включите «Поверх других приложений» для Ant Legion Helper и вернитесь назад");
+            Sys.toast(this, "Включите «Поверх других приложений» для MIVIX и вернитесь назад");
             Sys.overlayPermission(this);
             return;
         }
