@@ -386,7 +386,7 @@ public final class ScreenCapture {
                 v.clear();
                 v.put(MediaStore.Images.Media.IS_PENDING, 0);
                 cr.update(u, v, null, null);
-                return "галерея → AntHelper";
+                return "галерея → MIVIX";
             }
             File dir = c.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
             if (dir == null) return null;
