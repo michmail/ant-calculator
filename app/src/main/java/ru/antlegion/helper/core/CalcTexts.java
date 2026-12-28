@@ -102,7 +102,7 @@ public final class CalcTexts {
     public static final String SUPPORT_TEXT = "Нашли ошибку или есть идея, как улучшить калькулятор?";
     public static final String SUPPORT_CHAT = "Чат — скоро";
     public static final String SUPPORT_DONATE = "Поддержать — скоро";
-    public static final String FOOTER_COPY = "ANT LEGION HELPER 2025–2026";
+    public static final String FOOTER_COPY = "ANT LEGION HELPER 2026–2027";
     public static final String FOOTER_NOTE = "Неофициальный сайт для игроков. Не связан с разработчиками игры Ant Legion.";
 
     // ---------------------------------------------------------------- окно «Инструкция»
