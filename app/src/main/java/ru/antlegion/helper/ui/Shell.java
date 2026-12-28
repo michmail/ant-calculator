@@ -265,8 +265,7 @@ public final class Shell implements Ui.Screen {
         if (screen != HOME) {
             if (ui.btn(left, by, bs, bs, null, Icons.BACK, Ui.GHOST, on, false, Ui.T_BODY)) screen = HOME;
         } else {
-            ui.fillCircle(left + bs / 2f, HEADER_H / 2f, 17f, Theme.AMBER);
-            Icons.ant(ui, left + bs / 2f, HEADER_H / 2f, 26f, Theme.ON_AMBER);
+            ui.appIcon(left + 3f, HEADER_H / 2f - 17f, 34f);
         }
         left += bs + 4;
         float right = ui.W - 8f;
@@ -407,7 +406,7 @@ public final class Shell implements Ui.Screen {
         } else {
             ui.body("Нажмите «МОД»: приложение свернётся, а поверх экрана появится полупрозрачный круглый шарик. Он остаётся поверх игры, "
                 + "а по касанию открывает все инструменты.");
-            if (ui.button("МОД", Icons.ANT, Ui.PRIMARY, 64)) pf.modStart();
+            if (ui.button("МОД", Icons.APP, Ui.PRIMARY, 64)) pf.modStart();
             if (!pf.overlayAllowed()) {
                 ui.label("Нужно разрешение «Поверх других приложений» — при первом нажатии откроются настройки телефона.",
                     Ui.T_SMALL, false, Theme.WARN_TX);
