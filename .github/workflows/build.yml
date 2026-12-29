@@ -139,6 +139,8 @@ jobs:
             cd '$VPS_UPDATE_PATH'
             printf '%s  %s\n' '$APK_SHA256' '$APK_NAME.tmp' | sha256sum -c -
             mv -f '$APK_NAME.tmp' '$APK_NAME'
+            ln -sfn '$APK_NAME' latest.apk.tmp
+            mv -Tf latest.apk.tmp latest.apk
             mv -f latest.json.tmp latest.json
             find . -maxdepth 1 -type f -name 'mivix-*.apk' ! -name '$APK_NAME' -delete
           "
