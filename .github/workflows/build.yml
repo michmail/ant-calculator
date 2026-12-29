@@ -43,11 +43,13 @@ jobs:
           git fetch --force --tags origin
           LAST_CODE="$(git tag --list 'mivix-v[0-9]*' | sed -nE 's/^mivix-v([0-9]+)$/\1/p' | sort -n | tail -n 1)"
           LAST_CODE="${LAST_CODE:-0}"
-          VERSION_CODE="$((LAST_CODE + 1))"
-          VERSION_NAME="1.0.${VERSION_CODE}"
-          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          RELEASE_NUMBER="$((LAST_CODE + 1))"
+          ANDROID_VERSION_CODE="$((78 + RELEASE_NUMBER))"
+          VERSION_NAME="1.0.${RELEASE_NUMBER}"
+          echo "release=$RELEASE_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "code=$ANDROID_VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "Будет собрана версия $VERSION_NAME (versionCode $VERSION_CODE)"
+          echo "Будет собрана MIVIX $VERSION_NAME (Android versionCode $ANDROID_VERSION_CODE)"
 
       - name: Проверить ядра и ИИ-подсказки
         shell: bash
@@ -111,19 +113,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION_CODE="${{ steps.version.outputs.code }}"
+          ANDROID_VERSION_CODE="${{ steps.version.outputs.code }}"
+          RELEASE_NUMBER="${{ steps.version.outputs.release }}"
           VERSION_NAME="${{ steps.version.outputs.name }}"
           APK_SOURCE="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
           test -n "$APK_SOURCE"
 
-          APK_NAME="mivix-${VERSION_NAME}-${VERSION_CODE}.apk"
+          APK_NAME="mivix-${VERSION_NAME}-${ANDROID_VERSION_CODE}.apk"
           APK_FILE="$RUNNER_TEMP/$APK_NAME"
           cp "$APK_SOURCE" "$APK_FILE"
           APK_SHA256="$(sha256sum "$APK_FILE" | awk '{print $1}')"
 
           cat > "$RUNNER_TEMP/latest.json" <<JSON
           {
-            "versionCode": $VERSION_CODE,
+            "versionCode": $ANDROID_VERSION_CODE,
             "versionName": "$VERSION_NAME",
             "apk": "$APK_NAME",
             "sha256": "$APK_SHA256",
@@ -131,12 +134,12 @@ jobs:
           }
           JSON
 
-          TAG="mivix-v${VERSION_CODE}"
+          TAG="mivix-v${RELEASE_NUMBER}"
           gh release create "$TAG" "$APK_FILE" "$RUNNER_TEMP/latest.json" \
             --title "MIVIX ${VERSION_NAME}" \
-            --notes "Автоматическая сборка MIVIX. versionCode: ${VERSION_CODE}. SHA-256 APK: ${APK_SHA256}"
+            --notes "Автоматическая сборка MIVIX. Публичный релиз: ${VERSION_NAME}; Android versionCode: ${ANDROID_VERSION_CODE}. SHA-256 APK: ${APK_SHA256}"
 
-          echo "Опубликован GitHub Release $TAG"
+          echo "Опубликован GitHub Release $TAG (Android versionCode $ANDROID_VERSION_CODE)"
           echo "APK: $APK_NAME"
           echo "SHA-256: $APK_SHA256"
 
