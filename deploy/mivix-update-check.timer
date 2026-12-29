@@ -1,0 +1,11 @@
+[Unit]
+Description=Check MIVIX APK updates every 24 hours
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=24h
+Persistent=true
+Unit=mivix-update-check.service
+
+[Install]
+WantedBy=timers.target
