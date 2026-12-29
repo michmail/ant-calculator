@@ -49,8 +49,20 @@ public final class SortVision {
     private static boolean liquidPixel(int c) {
         int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
         int hi = Math.max(r, Math.max(g, b)), lo = Math.min(r, Math.min(g, b));
-        // Цветные жидкости, а также белый/серый/чёрный оттенки.
         return hi - lo > 24 || hi < 72 || (hi > 224 && lo > 205);
+    }
+
+    private static int background(int[] p, int w, int h, int y) {
+        int a=p[Math.max(0,Math.min(h-1,y))*w+Math.max(0,w/50)];
+        int b=p[Math.max(0,Math.min(h-1,y))*w+Math.max(0,w-1-w/50)];
+        return (((a>>16&255)+(b>>16&255))/2)<<16
+            | (((a>>8&255)+(b>>8&255))/2)<<8
+            | ((a&255)+(b&255))/2;
+    }
+
+    private static boolean fluid(int[] p,int w,int h,int x,int y) {
+        int c=pixel(p,w,h,x,y), bg=background(p,w,h,y);
+        return liquidPixel(c) || rgbDistance(c,bg)>3*34*34;
     }
 
     private static char classify(int rgb) {
@@ -75,7 +87,7 @@ public final class SortVision {
         int stepY = Math.max(2, h / 420);
         int[] score = new int[w];
         for (int x = (int)(w * .06f); x < w * .94f; x += 1) {
-            for (int y = y0; y < y1; y += stepY) if (liquidPixel(pixel(p,w,h,x,y))) score[x]++;
+            for (int y = y0; y < y1; y += stepY) if (fluid(p,w,h,x,y)) score[x]++;
         }
         int threshold = Math.max(3, (y1 - y0) / stepY / 16);
         ArrayList<int[]> bands = new ArrayList<int[]>();
@@ -102,7 +114,7 @@ public final class SortVision {
             int cx = (b[0] + b[1]) / 2;
             int first = -1, last = -1;
             for (int y = y0; y < y1; y += stepY) {
-                if (liquidPixel(pixel(p,w,h,cx,y))) {
+                if (fluid(p,w,h,cx,y)) {
                     if (first < 0) first = y;
                     last = y;
                 }
@@ -117,7 +129,7 @@ public final class SortVision {
         for (int[] b : merged) {
             int cx = (b[0] + b[1]) / 2;
             ArrayList<Integer> ys = new ArrayList<Integer>();
-            for (int y = y0; y < y1; y += stepY) if (liquidPixel(pixel(p,w,h,cx,y))) ys.add(y);
+            for (int y = y0; y < y1; y += stepY) if (fluid(p,w,h,cx,y)) ys.add(y);
             if (ys.isEmpty()) continue;
             int bottom = ys.get(ys.size()-1);
             // Округление высоты к целому числу слоёв; пустая верхняя часть не учитывается.
@@ -129,7 +141,7 @@ public final class SortVision {
                 int sr=0, sg=0, sb=0, n=0;
                 for (int dx=-2; dx<=2; dx++) for (int dy=-2; dy<=2; dy++) {
                     int c=pixel(p,w,h,cx+dx,cy+dy);
-                    if (liquidPixel(c)) { sr+=c>>16&255; sg+=c>>8&255; sb+=c&255; n++; }
+                    if (fluid(p,w,h,cx+dx,cy+dy)) { sr+=c>>16&255; sg+=c>>8&255; sb+=c&255; n++; }
                 }
                 if (n == 0) { layers.append(SortCore.UNKNOWN); continue; }
                 char color=classify((sr/n)<<16 | (sg/n)<<8 | (sb/n));
