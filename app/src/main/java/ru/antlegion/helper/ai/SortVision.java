@@ -135,7 +135,7 @@ public final class SortVision {
     private static boolean assignColors(Reading out,List<Cell> cells) {
         ArrayList<Cluster> palette=new ArrayList<Cluster>();
         int[] assigned=new int[cells.size()];
-        final int threshold=58*58*3;
+        final int threshold=42*42*3;
         for(int i=0;i<cells.size();i++) {
             Cell c=cells.get(i);
             if(!c.occupied) { assigned[i]=-1; continue; }
@@ -164,11 +164,16 @@ public final class SortVision {
                 a=f.colors.toCharArray(); a[c.level]=id; f.colors=new String(a);
             }
         }
+        boolean[] emptySeen=new boolean[out.flasks.size()];
+        for(Cell cell:cells) {
+            if(!cell.occupied) emptySeen[cell.flask]=true;
+            else if(emptySeen[cell.flask]) return false; // жидкость не может висеть над пустой клеткой
+        }
         for(Flask f:out.flasks) {
             StringBuilder b=new StringBuilder();
             for(int i=0;i<f.colors.length();i++) {
-                char c=f.colors.charAt(i);
-                if(c!='\u0000') b.append(c);
+                char color=f.colors.charAt(i);
+                if(color!='\u0000') b.append(color);
                 else break; // жидкости должны занимать нижние клетки подряд
             }
             f.colors=b.toString();
