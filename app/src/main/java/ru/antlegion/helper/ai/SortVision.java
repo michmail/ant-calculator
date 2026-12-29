@@ -133,11 +133,6 @@ public final class SortVision {
                 a=f.colors.toCharArray(); a[c.level]=id; f.colors=new String(a);
             }
         }
-        boolean[] emptySeen=new boolean[out.flasks.size()];
-        for(Cell cell:cells) {
-            if(!cell.occupied) emptySeen[cell.flask]=true;
-            else if(emptySeen[cell.flask]) return false; // жидкость не может висеть над пустой клеткой
-        }
         for(Flask f:out.flasks) {
             StringBuilder b=new StringBuilder();
             for(int i=0;i<f.colors.length();i++) {
