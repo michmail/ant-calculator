@@ -18,6 +18,8 @@ public final class BlockBlastVision {
         public final int[] rows = new int[H];
         /** Следующий ряд по полоскам под полем (0 — не видно). */
         public int next;
+        /** Экран залит красным (игра предупреждает, что поле почти полное). */
+        public boolean tinted;
         /** Цвет клетки 0xRRGGBB (для названия блока). */
         public final int[] colors = new int[W * H];
         /** Переливающаяся клетка: в ней много почти белых точек. */
@@ -25,19 +27,28 @@ public final class BlockBlastVision {
     }
 
     private static volatile Reading last;
+    private static int[] clean;
 
     public static synchronized Reading read(int[] p, int w, int h) {
         Reading prev = last;
         float[] g = null;
-        if (prev != null && edges(p, w, h, prev.left, prev.top, prev.cell) >= .9f) g = new float[] {prev.left, prev.top, prev.cell};
+        int[] empty = null;
+        if (prev != null) {
+            // во время красного мигания сетку по кадру не найти, а само поле никуда не сдвинулось
+            empty = redEmpty(p, w, h, prev.left, prev.top, prev.cell);
+            if (empty != null || edges(p, w, h, prev.left, prev.top, prev.cell) >= .9f) g = new float[] {prev.left, prev.top, prev.cell};
+        }
         if (g == null) g = find(p, w, h);
         if (g == null) return null;
         Reading r = new Reading();
         r.left = g[0];
         r.top = g[1];
         r.cell = g[2];
-        cells(p, w, h, r);
-        next(p, w, h, r);
+        r.tinted = empty != null;
+        // красный слой сначала вычитается из кадра, дальше поле читается как обычно
+        int[] q = empty == null ? p : untint(p, w, h, r, empty);
+        cells(q, w, h, r);
+        next(q, w, h, r);
         last = r;
         return r;
     }
@@ -194,6 +205,87 @@ public final class BlockBlastVision {
             }
         }
         return all < 80 ? 0 : good / (float) all;
+    }
+
+    /** Тёмная пустая клетка поля без красного слоя. */
+    private static final int EMPTY_R = 29, EMPTY_G = 36, EMPTY_B = 28;
+
+    private static int sum(int c) {
+        return (c >> 16 & 255) + (c >> 8 & 255) + (c & 255);
+    }
+
+    /**
+     * Если поле залито красным, возвращает цвет пустой клетки в каждом столбце (это самая тёмная клетка столбца),
+     * иначе null. Обычная пустая клетка зелёная, поэтому красный перевес бывает только во время мигания.
+     */
+    private static int[] redEmpty(int[] p, int w, int h, float x, float y, float c) {
+        if (x < -2 || y < 0 || x + c * W > w + 2 || y + c * H > h) return null;
+        int[] out = new int[W];
+        int darkest = 0xFFFFFF, red = 0;
+        for (int col = 0; col < W; col++) {
+            int best = 0xFFFFFF;
+            for (int row = 0; row < H; row++) {
+                int[] q = new int[5];
+                for (int i = 0; i < 5; i++) {
+                    q[i] = pixel(p, w, h, x + (col + (i == 4 ? .5f : i % 2 == 0 ? .38f : .62f)) * c,
+                        y + (row + (i == 4 ? .5f : i < 2 ? .38f : .62f)) * c);
+                }
+                int mid = median(q);
+                if (sum(mid) < sum(best)) best = mid;
+            }
+            out[col] = best;
+            if (sum(best) < sum(darkest)) darkest = best;
+        }
+        for (int col = 0; col < W; col++) {
+            // столбец без единой пустой клетки: берём самую тёмную клетку всего поля
+            if (sum(out[col]) > sum(darkest) * 3 / 2) out[col] = darkest;
+            int e = out[col], r = e >> 16 & 255, g = e >> 8 & 255, b = e & 255;
+            if (r > g + 15 && r > b + 15 && g < 75 && b < 75) red++;
+        }
+        return red >= 6 ? out : null;
+    }
+
+    private static int median(int[] q) {
+        for (int i = 1; i < q.length; i++) {
+            for (int j = i; j > 0 && sum(q[j]) < sum(q[j - 1]); j--) {
+                int t = q[j];
+                q[j] = q[j - 1];
+                q[j - 1] = t;
+            }
+        }
+        return q[q.length / 2];
+    }
+
+    /**
+     * Копия кадра без красного слоя. По пустой клетке столбца видно, насколько слой приглушил цвета (по зелёному)
+     * и сколько добавил красного.
+     */
+    private static int[] untint(int[] p, int w, int h, Reading r, int[] empty) {
+        if (clean == null || clean.length < w * h) clean = new int[w * h];
+        System.arraycopy(p, 0, clean, 0, w * h);
+        int x0 = Math.max(0, (int) r.left), x1 = Math.min(w, (int) (r.left + W * r.cell) + 1);
+        int y0 = Math.max(0, (int) r.top), y1 = Math.min(h, (int) (r.top + (H + 1) * r.cell) + 1);
+        for (int col = 0; col < W; col++) {
+            int e = empty[col];
+            float keep = Math.max(.2f, Math.min(1f, (e >> 8 & 255) / (float) EMPTY_G));
+            float addR = (e >> 16 & 255) - EMPTY_R * keep, addG = (e >> 8 & 255) - EMPTY_G * keep, addB = (e & 255) - EMPTY_B * keep;
+            int from = col == 0 ? x0 : Math.max(x0, (int) (r.left + col * r.cell));
+            int to = col == W - 1 ? x1 : Math.min(x1, (int) (r.left + (col + 1) * r.cell));
+            for (int y = y0; y < y1; y++) {
+                for (int x = from; x < to; x++) {
+                    int px = p[y * w + x];
+                    int red = channel(((px >> 16 & 255) - addR) / keep);
+                    int green = channel(((px >> 8 & 255) - addG) / keep);
+                    int blue = channel(((px & 255) - addB) / keep);
+                    clean[y * w + x] = 0xFF000000 | red << 16 | green << 8 | blue;
+                }
+            }
+        }
+        return clean;
+    }
+
+    private static int channel(float v) {
+        return v <= 0 ? 0 : v >= 255 ? 255 : (int) (v + .5f);
     }
 
     private static void cells(int[] p, int w, int h, Reading r) {

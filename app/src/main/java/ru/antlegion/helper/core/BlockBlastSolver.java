@@ -1,10 +1,10 @@
 package ru.antlegion.helper.core;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 
 /**
  * «Блокбаст»: поле 8×10, блоки длиной 1–8 в один ряд. Ход — сдвинуть один блок по своему ряду, дальше блоки падают,
@@ -15,7 +15,9 @@ import java.util.List;
  */
 public final class BlockBlastSolver {
     public static final int W = 8, H = 10;
-    private static final int BEAM = 60, DEPTH = 3;
+    private static final int SAMPLES = 10, STEPS = 4;
+    private static final double ROW = 40, DEATH = -20000;
+    private static final int[] LENGTHS = {1, 1, 1, 2, 2, 2, 3, 3, 4};
 
     private BlockBlastSolver() {
     }
@@ -31,8 +33,8 @@ public final class BlockBlastSolver {
 
     private static final class Node {
         int[] rows;
-        Move first;
-        double gained, score;
+        Move move;
+        double score;
     }
 
     public static boolean stable(int[] rows) {
@@ -42,78 +44,126 @@ public final class BlockBlastSolver {
 
     /** Лучший ход или null, если сдвинуть нечего. next — следующий ряд (0, если полосок не видно). */
     public static Move best(int[] rows, int next) {
-        List<Node> front = new ArrayList<Node>();
-        Node root = new Node();
-        root.rows = rows.clone();
-        front.add(root);
-        Move answer = null;
-        for (int depth = 0; depth < DEPTH; depth++) {
-            List<Node> after = new ArrayList<Node>();
-            HashSet<String> seen = new HashSet<String>();
-            for (Node n : front) expand(n, depth == 0 ? next : 0, depth, after, seen);
-            if (after.isEmpty()) break;
-            Collections.sort(after, new Comparator<Node>() {
-                @Override
-                public int compare(Node a, Node b) {
-                    return Double.compare(b.score, a.score);
-                }
-            });
-            answer = after.get(0).first;
-            front = after.size() > BEAM ? new ArrayList<Node>(after.subList(0, BEAM)) : after;
+        List<Node> roots = children(rows);
+        if (roots.isEmpty()) return null;
+        // Одни и те же «будущие ряды» для всех ходов: так сравнение ходов честное, а ответ для позиции не меняется.
+        Random random = new Random(Arrays.hashCode(rows) * 31L + next);
+        int[][] future = new int[SAMPLES][STEPS + 1];
+        for (int[] line : future) {
+            for (int i = 0; i < line.length; i++) line[i] = randomRow(random);
         }
-        return answer;
+        Node best = null;
+        for (Node n : roots) {
+            double sum = 0, worst = 0;
+            int runs = 0, deaths = 0;
+            for (int[] line : future) {
+                int[] board = n.rows.clone();
+                int first = next != 0 ? next : line[STEPS];
+                int rose = rise(board, first);
+                double v = rose < 0 ? DEATH : rose * ROW + rollout(board, line);
+                if (v < DEATH / 2) deaths++;
+                sum += v;
+                worst = runs == 0 ? v : Math.min(worst, v);
+                runs++;
+            }
+            // средний исход с поправкой на самый плохой: осторожность важнее красивого, но рискованного хода
+            n.score = n.move.cleared * ROW + sum / runs * .8 + worst * .2;
+            n.move.deadly = deaths == runs;
+            if (best == null || n.score > best.score) best = n;
+        }
+        return best.move;
     }
 
-    private static void expand(Node n, int next, int depth, List<Node> out, HashSet<String> seen) {
+    /** Все поля после одного хода (блоки упали, полные ряды исчезли); одинаковые — по одному разу. */
+    private static List<Node> children(int[] from) {
+        List<Node> out = new ArrayList<Node>();
+        HashSet<String> seen = new HashSet<String>();
         for (int r = 0; r < H; r++) {
-            int occ = n.rows[r] & 0xFF;
+            int occ = from[r] & 0xFF;
             for (int s = 0; s < W; ) {
                 if ((occ >> s & 1) == 0) {
                     s++;
                     continue;
                 }
-                int len = length(n.rows[r], s);
+                int len = length(from[r], s);
                 for (int dir = -1; dir <= 1; dir += 2) {
                     for (int to = s + dir; to >= 0 && to + len <= W; to += dir) {
                         int edge = dir < 0 ? to : to + len - 1;
                         if ((occ >> edge & 1) != 0) break;
-                        int[] rows = n.rows.clone();
+                        int[] rows = from.clone();
                         take(rows, r, s, len);
                         put(rows, r, to, len);
                         int cleared = settle(rows);
-                        boolean dead = false;
-                        if (next != 0) {
-                            if ((rows[0] & 0xFF) != 0) {
-                                dead = true;
-                            } else {
-                                System.arraycopy(rows, 1, rows, 0, H - 1);
-                                rows[H - 1] = next;
-                                cleared += settle(rows);
-                            }
-                        }
-                        Node c = new Node();
-                        c.rows = rows;
-                        c.gained = n.gained + cleared * 120.0 / (1 + depth * .5) - (dead ? 1e9 : 0);
-                        c.score = c.gained + value(rows);
-                        if (n.first == null) {
-                            Move m = new Move();
-                            m.row = r;
-                            m.from = s;
-                            m.to = to;
-                            m.len = len;
-                            m.cleared = cleared;
-                            m.deadly = dead;
-                            c.first = m;
-                        } else {
-                            c.first = n.first;
-                        }
-                        // одинаковые позиции достаточно оставить один раз — с первым (лучшим) путём
-                        String key = java.util.Arrays.toString(rows) + (int) c.gained;
-                        if (seen.add(key)) out.add(c);
+                        if (!seen.add(Arrays.toString(rows) + cleared)) continue;
+                        Node n = new Node();
+                        n.rows = rows;
+                        Move m = new Move();
+                        m.row = r;
+                        m.from = s;
+                        m.to = to;
+                        m.len = len;
+                        m.cleared = cleared;
+                        n.move = m;
+                        out.add(n);
                     }
                 }
                 s += len;
             }
+        }
+        return out;
+    }
+
+    /** Снизу поднимается ряд. Возвращает, сколько рядов после этого исчезло, или -1 — поле переполнено. */
+    private static int rise(int[] rows, int row) {
+        if ((rows[0] & 0xFF) != 0) return -1;
+        System.arraycopy(rows, 1, rows, 0, H - 1);
+        rows[H - 1] = row;
+        return settle(rows);
+    }
+
+    /** Доигрывает несколько ходов вперёд: на каждом берётся лучший ход при известном следующем ряде, как в игре. */
+    private static double rollout(int[] board, int[] line) {
+        double gained = 0;
+        for (int step = 0; step < STEPS; step++) {
+            int[] bestRows = null;
+            double bestScore = 0, bestGain = 0;
+            for (Node n : children(board)) {
+                int[] rows = n.rows;
+                int rose = rise(rows, line[step]);
+                if (rose < 0) continue;
+                double gain = (n.move.cleared + rose) * ROW;
+                double score = gain + value(rows);
+                if (bestRows == null || score > bestScore) {
+                    bestRows = rows;
+                    bestScore = score;
+                    bestGain = gain;
+                }
+            }
+            if (bestRows == null) {
+                // ходить нечем или любой ход проигрывает: чем раньше это случится, тем хуже
+                return DEATH * (1 - step * .1) + gained;
+            }
+            board = bestRows;
+            gained += bestGain * Math.pow(.9, step);
+        }
+        return gained + value(board);
+    }
+
+    /** Случайный следующий ряд, похожий на игровые: блоки длиной 1–4 и хотя бы один просвет. */
+    static int randomRow(Random random) {
+        while (true) {
+            int row = 0;
+            for (int s = 0; s < W; ) {
+                if (random.nextInt(100) < 30) {
+                    s++;
+                    continue;
+                }
+                int len = Math.min(W - s, LENGTHS[random.nextInt(LENGTHS.length)]);
+                row |= cells(s, len) | cells(s, len - 1) << 8;
+                s += len;
+            }
+            int occ = row & 0xFF;
+            if (occ != 0 && occ != 0xFF) return row;
         }
     }
 
