@@ -18,9 +18,10 @@ Install requirements and copy the updater files:
 ```bash
 sudo apt-get update
 sudo apt-get install -y curl jq
-sudo install -m 0755 deploy/mivix-update-check.sh /usr/local/sbin/mivix-update-check
-sudo install -m 0644 deploy/mivix-update-check.service /etc/systemd/system/mivix-update-check.service
-sudo install -m 0644 deploy/mivix-update-check.timer /etc/systemd/system/mivix-update-check.timer
+sudo curl -fsSL https://raw.githubusercontent.com/michmail/ant-calculator/main/deploy/mivix-update-check.sh -o /usr/local/sbin/mivix-update-check
+sudo chmod 0755 /usr/local/sbin/mivix-update-check
+sudo curl -fsSL https://raw.githubusercontent.com/michmail/ant-calculator/main/deploy/mivix-update-check.service -o /etc/systemd/system/mivix-update-check.service
+sudo curl -fsSL https://raw.githubusercontent.com/michmail/ant-calculator/main/deploy/mivix-update-check.timer -o /etc/systemd/system/mivix-update-check.timer
 sudo mkdir -p /var/www/proba/updates/mivix
 ```
 
