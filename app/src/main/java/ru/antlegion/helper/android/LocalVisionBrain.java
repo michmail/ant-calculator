@@ -55,7 +55,7 @@ final class LocalVisionBrain implements LocalBrain {
 
     private static Long compute(Object frame, AiTask task) {
         if (!(frame instanceof Bitmap)) return null;
-        if (task == AiTask.MAHJONG) return SiteScreenReader.mahjongState((Bitmap) frame);
+        if (task == AiTask.MAHJONG) return SiteScreenReader.mahjongState((Bitmap) frame);\n        if (task == AiTask.SORT) return SiteScreenReader.sortState((Bitmap) frame);
         if (task == AiTask.BLOCKS) {
             Long blocks = SiteScreenReader.blocksState((Bitmap) frame);
             return blocks != null ? blocks : Long.valueOf(grid((Bitmap) frame));
