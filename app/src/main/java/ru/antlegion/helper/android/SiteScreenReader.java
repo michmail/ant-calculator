@@ -7,6 +7,7 @@ import ru.antlegion.helper.ai.BlockBlastVision;
 import ru.antlegion.helper.ai.TetraVision;
 import ru.antlegion.helper.ai.TetraPlanner;
 import ru.antlegion.helper.ai.MahjongVision;
+import ru.antlegion.helper.ai.SortVision;
 import ru.antlegion.helper.core.MahjongCore;
 import ru.antlegion.helper.core.MahjongSolver;
 import ru.antlegion.helper.core.FlowerCore;
