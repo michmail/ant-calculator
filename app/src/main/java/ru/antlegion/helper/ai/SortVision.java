@@ -72,9 +72,7 @@ public final class SortVision {
     }
 
     // Координаты слотов калиброваны по реальному экрану Water Sort.
-    // Не пытаемся искать белые ободки: фоновые блики и линии интерфейса давали ложные центры.
-    private static final float[] TOP_X={.138f,.285f,.429f,.574f,.716f,.861f};
-    private static final float[] BOTTOM_X={.356f,.501f,.646f};
+    // Используются массивы TOP_X и BOTTOM_X, объявленные выше.
 
     private static void readRow(int[] p,int w,int h,Reading out,List<Cell> cells,
                                 List<Float> xs,float nt,float nb) {
