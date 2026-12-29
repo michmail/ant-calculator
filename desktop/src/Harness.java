@@ -58,9 +58,7 @@ public class Harness {
             public boolean captureRunning() { return capRunning; }
             public void captureStart() { capRunning = true; toasts.add("captureStart"); }
             public void captureStop() { capRunning = false; toasts.add("captureStop"); }
-            public void captureSnapshot() { toasts.add("captureSnapshot"); }
             public String captureStatus() { return capRunning ? "Захват идёт: 1080×2400" : "Захват выключен"; }
-            public void captureDeleteSnapshots() { toasts.add("удалить снимки"); }
         });
         ui.recordHits = true;
         frame(false);
