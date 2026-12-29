@@ -1,0 +1,9 @@
+[Unit]
+Description=MIVIX GitHub APK update check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=MIVIX_UPDATE_DIR=/var/www/proba/updates/mivix
+ExecStart=/usr/local/sbin/mivix-update-check
