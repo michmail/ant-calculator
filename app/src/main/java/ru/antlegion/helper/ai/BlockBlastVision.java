@@ -203,16 +203,19 @@ public final class BlockBlastVision {
                 for (int i = 0; i < 5; i++) {
                     for (int j = 0; j < 5; j++) {
                         int px = pixel(p, w, h, r.left + (col + .3f + .1f * i) * c, r.top + (row + .3f + .1f * j) * c);
-                        int v = value(px), low = Math.min(px >> 16 & 255, Math.min(px >> 8 & 255, px & 255));
-                        if (v >= 100 && (v - low) * 100 >= v * 40) {
+                        int red = px >> 16 & 255, gr = px >> 8 & 255, blue = px & 255;
+                        int v = Math.max(red, Math.max(gr, blue));
+                        int low = Math.min(red, Math.min(gr, blue));
+                        // Любой достаточно выраженный оттенок: включая пастельные радужные блоки.
+                        if (v >= 78 && v - low >= Math.max(24, v * 22 / 100)) {
                             hit++;
-                            sr += px >> 16 & 255;
-                            sg += px >> 8 & 255;
-                            sb += px & 255;
+                            sr += red;
+                            sg += gr;
+                            sb += blue;
                         }
                     }
                 }
-                if (hit < 15) continue;
+                if (hit < 10) continue;
                 bits |= 1 << col;
                 r.colors[row * W + col] = (sr / hit) << 16 | (sg / hit) << 8 | (sb / hit);
             }
@@ -238,38 +241,49 @@ public final class BlockBlastVision {
         return dark >= 2;
     }
 
-    private static boolean orange(int px) {
-        int red = px >> 16 & 255, g = px >> 8 & 255, b = px & 255;
-        return red > 130 && g > 80 && g < 180 && b < 80 && red - g > 25;
+    /** Цветной пиксель: любой заметный оттенок, а не только оранжевый. */
+    private static boolean chromatic(int px) {
+        int red = px >> 16 & 255, gr = px >> 8 & 255, blue = px & 255;
+        int max = Math.max(red, Math.max(gr, blue));
+        int min = Math.min(red, Math.min(gr, blue));
+        return max >= 82 && max - min >= Math.max(25, max * 20 / 100);
     }
 
+    /** Считывает цветную полосу следующего ряда, включая радужные оттенки. */
     private static void next(int[] p, int w, int h, Reading r) {
         float c = r.cell, bottom = r.top + H * c;
         float line = -1;
-        int most = (int) (c * .4f);
-        for (float y = bottom + c * .12f; y < bottom + c * .7f && y < h; y += 2) {
+        int most = 0;
+        float scanEnd = Math.min(h, bottom + c * 1.45f);
+        for (float y = bottom + c * .08f; y < scanEnd; y += 2) {
             int n = 0;
-            for (float x = r.left; x < r.left + W * c; x += 2) if (orange(pixel(p, w, h, x, y))) n += 2;
+            for (float x = r.left; x < r.left + W * c; x += 2) {
+                if (chromatic(pixel(p, w, h, x, y))) n++;
+            }
             if (n > most) {
                 most = n;
                 line = y;
             }
         }
         r.next = 0;
-        if (line < 0) return;
+        if (line < 0 || most < Math.max(8, (int)(c * 1.2f))) return;
         int bits = 0;
         for (int col = 0; col < W; col++) {
             int hit = 0;
-            for (int i = 0; i < 8; i++) if (orange(pixel(p, w, h, r.left + (col + .2f + .6f * i / 7f) * c, line))) hit++;
-            if (hit >= 5) bits |= 1 << col;
+            for (int i = 0; i < 11; i++) {
+                float x = r.left + (col + .12f + .76f * i / 10f) * c;
+                if (chromatic(pixel(p, w, h, x, line))) hit++;
+            }
+            if (hit >= 4) bits |= 1 << col;
         }
         for (int col = 0; col + 1 < W; col++) {
             if ((bits >> col & 3) != 3) continue;
-            boolean joined = true;
-            for (float dx = -c * .05f; dx <= c * .05f; dx += 1) joined &= orange(pixel(p, w, h, r.left + (col + 1) * c + dx, line));
-            if (joined) bits |= 1 << (8 + col);
+            int joined = 0;
+            for (float dx = -c * .07f; dx <= c * .07f; dx += 1) {
+                if (chromatic(pixel(p, w, h, r.left + (col + 1) * c + dx, line))) joined++;
+            }
+            if (joined >= 2) bits |= 1 << (8 + col);
         }
-        // сплошного полного ряда игра не выдаёт: значит, это не полоски
         r.next = (bits & 0xFF) == 0xFF && bits >> 8 == 0x7F ? 0 : bits;
     }
 
@@ -299,7 +313,8 @@ public final class BlockBlastVision {
         String text = "Сдвиньте " + name(r.colors[m.row * W + m.from]) + "блок (ряд " + (H - m.row) + " снизу) "
             + (shift > 0 ? "вправо" : "влево") + " на " + Math.abs(shift);
         if (m.cleared > 0) text += " — исчезнет рядов: " + m.cleared;
-        if (m.deadly) text += ". Безопасного хода нет";
+        if (r.next == 0) text += ". Следующий ряд не распознан — расчёт без него";
+        if (m.deadly) text += ". Внимание: после хода поле может переполниться";
         AiAction a = AiAction.swipe(x + m.len * c / 2, y + c / 2, tx + m.len * c / 2, y + c / 2, 300, text);
         a.cells = new float[m.len][];
         for (int i = 0; i < m.len; i++) a.cells[i] = new float[] {tx + i * c, y, c};
