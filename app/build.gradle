@@ -6,17 +6,12 @@ android {
     namespace 'ru.antlegion.helper'
     compileSdk 34
 
-    // Номер задаётся GitHub Actions при каждой сборке.
-    // Локальная сборка без параметров начинается с версии 1.
-    def releaseCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
-    def releaseName = (project.findProperty('versionName') ?: "1.0.${releaseCode}").toString()
-
     defaultConfig {
         applicationId 'ru.antlegion.helper'
         minSdk 26
         targetSdk 34
-        versionCode releaseCode
-        versionName releaseName
+        versionCode 78
+        versionName '5.16.0'
     }
 
     signingConfigs {

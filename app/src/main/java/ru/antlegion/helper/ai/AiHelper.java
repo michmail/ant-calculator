@@ -38,6 +38,9 @@ public final class AiHelper {
     private int step;
     private long lastFrameFingerprint = Long.MIN_VALUE;
     private long candidateFrameFingerprint = Long.MIN_VALUE;
+    /** Сколько раз распознаватель уже попросил подождать на одной и той же позиции. */
+    private int waits;
+    private long waitFingerprint, decidedFingerprint;
     private String status = "";
     private String message = "";
     private List<AiHint> hints = Collections.emptyList();
@@ -236,6 +239,7 @@ public final class AiHelper {
         step = 0;
         idle = 0;
         unstable = 0;
+        waits = 0;
         lastFrameFingerprint = Long.MIN_VALUE;
         candidateFrameFingerprint = Long.MIN_VALUE;
         begin(delayMs);
@@ -342,22 +346,33 @@ public final class AiHelper {
         }
         Long state_ = brain.fingerprint(frame, task);
         long fingerprint = state_ != null ? state_.longValue() : frameFingerprint(frame);
+        boolean local = brain instanceof LocalBrain;
         if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint == lastFrameFingerprint) {
+            unstable = 0;
+            candidateFrameFingerprint = Long.MIN_VALUE;
             frames.release(frame);
             state = SHOWING;
             status = "Жду изменения экрана…";
             changed();
-            if (brain instanceof LocalBrain) scheduleAutoPoll(id, Math.min(900L, 300L + 100L * idle++));
+            if (local) scheduleAutoPoll(id, Math.min(500L, 250L + 50L * idle++));
             else scheduleAutoPoll(id);
             return;
         }
         idle = 0;
-        // бегущая строка и анимации не дают двух одинаковых кадров — ждём не больше двух раз
-        if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint && unstable < 2) {
+        // Пока идёт анимация, позиция меняется от кадра к кадру: подсказка считается, когда два кадра подряд
+        // совпали. На телефоне проверка дешёвая, поэтому ждать можно долго; удалённому ИИ — не больше двух раз.
+        if (lastFrameFingerprint != Long.MIN_VALUE && fingerprint != candidateFrameFingerprint && unstable < (local ? 14 : 2)) {
             unstable++;
             if (state_ != null && !hints.isEmpty()) {
                 // Сохраняем последние метки во время перепроверки, чтобы контуры не мигали.
                 // Новые координаты заменят их после завершения распознавания.
+                lastFrameFingerprint = Long.MIN_VALUE + 1;
+            }
+            // метки от прежней позиции посреди анимации только сбивают — убираем до нового ответа
+            if (local && !hints.isEmpty() && ((LocalBrain) brain).outdated(frame, task)) {
+                hints = Collections.emptyList();
+                lines = Collections.emptyList();
+                message = "Жду, пока поле успокоится…";
                 lastFrameFingerprint = Long.MIN_VALUE + 1;
             }
             candidateFrameFingerprint = fingerprint;
@@ -365,10 +380,11 @@ public final class AiHelper {
             state = SHOWING;
             status = "Проверяю изменение экрана…";
             changed();
-            scheduleAutoPoll(id, brain instanceof LocalBrain ? 200L : 400L); // перепроверяем быстро, а не через полный интервал
+            scheduleAutoPoll(id, local ? 150L : 400L); // перепроверяем быстро, а не через полный интервал
             return;
         }
         lastFrameFingerprint = fingerprint;
+        decidedFingerprint = fingerprint;
         unstable = 0;
         candidateFrameFingerprint = Long.MIN_VALUE;
         if (brain.requiresAccess() && !access.consume()) {
@@ -485,6 +501,16 @@ public final class AiHelper {
         state = SHOWING;
         status = hs.isEmpty() ? (msg.length() > 0 ? msg : "Подсказок нет") : "Подсказки на экране: " + hs.size();
         changed();
+        // «Подождите» от телефона: перечитать ещё несколько раз, даже если картинка больше не меняется
+        if (brain instanceof LocalBrain && d.status == AiDecision.WAIT) {
+            if (waitFingerprint != decidedFingerprint) {
+                waitFingerprint = decidedFingerprint;
+                waits = 0;
+            }
+            if (waits++ < 4) lastFrameFingerprint = Long.MIN_VALUE + 1;
+        } else {
+            waits = 0;
+        }
         boolean again = autoRefresh && (d.status == AiDecision.ACT || d.status == AiDecision.WAIT);
         if (again) {
             autoCount++;

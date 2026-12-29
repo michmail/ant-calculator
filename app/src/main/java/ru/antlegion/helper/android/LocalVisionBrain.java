@@ -30,16 +30,20 @@ final class LocalVisionBrain implements LocalBrain {
     private volatile Object preparedFrame;
     private volatile AiTask preparedTask;
     private volatile Long preparedState;
+    private volatile boolean preparedOutdated;
 
     /** Заранее посчитать состояние кадра в фоне; then вызывается из фонового потока. */
     void prepare(final Object frame, final AiTask task, final Runnable then) {
         work.execute(new Runnable() {
             @Override public void run() {
                 Long state = null;
+                boolean old = false;
                 try {
                     state = compute(frame, task);
+                    old = (task == AiTask.TETRA || task == AiTask.BLOCKS) && SiteScreenReader.outdated();
                 } catch (Throwable ignored) {
                 }
+                preparedOutdated = old;
                 preparedState = state;
                 preparedTask = task;
                 preparedFrame = frame;
@@ -53,31 +57,16 @@ final class LocalVisionBrain implements LocalBrain {
         return compute(frame, task);
     }
 
+    @Override public boolean outdated(Object frame, AiTask task) {
+        return frame == preparedFrame && task == preparedTask && preparedOutdated;
+    }
+
     private static Long compute(Object frame, AiTask task) {
         if (!(frame instanceof Bitmap)) return null;
         if (task == AiTask.MAHJONG) return SiteScreenReader.mahjongState((Bitmap) frame);
-        if (task == AiTask.SORT) return SiteScreenReader.sortState((Bitmap) frame);
-        if (task == AiTask.BLOCKS) {
-            Long blocks = SiteScreenReader.blocksState((Bitmap) frame);
-            return blocks != null ? blocks : Long.valueOf(grid((Bitmap) frame));
-        }
-        if (task != AiTask.TETRA) return null;
-        Long state = SiteScreenReader.tetraState((Bitmap) frame);
-        return state != null ? state : Long.valueOf(grid((Bitmap) frame));
-    }
-
-    /** Отпечаток по сетке точек: пока подсказки нет, замечает любое изменение экрана. */
-    private static long grid(Bitmap image) {
-        int w = image.getWidth(), h = image.getHeight();
-        long hash = 0xcbf29ce484222325L;
-        for (int gy = 0; gy < 64; gy++) {
-            for (int gx = 0; gx < 36; gx++) {
-                int pixel = image.getPixel(Math.min(w - 1, (gx * 2 + 1) * w / 72), Math.min(h - 1, (gy * 2 + 1) * h / 128));
-                hash ^= (pixel >>> 3) & 0x1f1f1f1f;
-                hash *= 0x100000001b3L;
-            }
-        }
-        return hash;
+        if (task == AiTask.BLOCKS) return SiteScreenReader.blocksState((Bitmap) frame);
+        if (task == AiTask.TETRA) return SiteScreenReader.tetraState((Bitmap) frame);
+        return null;
     }
 
     @Override public String name() { return "локальное распознавание экрана"; }
@@ -93,13 +82,11 @@ final class LocalVisionBrain implements LocalBrain {
                 try {
                     Bitmap image=(Bitmap)obs.frame;
                     if (obs.task == AiTask.TETRA) {
-                        result = SiteScreenReader.tetra(image);
+                        result = SiteScreenReader.tetra(image, obs.rotate);
                     } else if (obs.task == AiTask.BLOCKS) {
                         result = SiteScreenReader.blocks(image);
                     } else if (obs.task == AiTask.MAHJONG) {
                         result = SiteScreenReader.mahjong(image);
-                    } else if (obs.task == AiTask.SORT) {
-                        result = SiteScreenReader.sort(image);
                     } else if (obs.task == AiTask.FLOWER) {
                         result = SiteScreenReader.flower(image);
                     } else if (obs.task == AiTask.TRAP) {

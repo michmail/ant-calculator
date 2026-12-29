@@ -20,6 +20,8 @@ public final class BlockBlastVision {
         public int next;
         /** Экран залит красным (игра предупреждает, что поле почти полное). */
         public boolean tinted;
+        /** Блоки стоят не по клеткам: кадр снят посреди подъёма или падения. */
+        public boolean moving;
         /** Цвет клетки 0xRRGGBB (для названия блока). */
         public final int[] colors = new int[W * H];
         /** Переливающаяся клетка: в ней много почти белых точек. */
@@ -29,17 +31,53 @@ public final class BlockBlastVision {
     private static volatile Reading last;
     private static int[] clean;
 
+    /** Размер кадра, на котором найдено поле: на другом размере прежнее место не годится. */
+    private static int lastWidth, lastHeight;
+
+    /** Забыть найденное поле (для проверок на компьютере). */
+    public static synchronized void reset() {
+        last = null;
+        candidate = null;
+    }
+
+    /** Место чуть в стороне от прежнего, найденное один раз: верим ему, только если оно найдётся снова. */
+    private static float[] candidate;
+
+    /** Полное чтение: если поле не там, где было, оно ищется по всему кадру (это долго). null — поля нет. */
     public static synchronized Reading read(int[] p, int w, int h) {
-        Reading prev = last;
-        float[] g = null;
-        int[] empty = null;
-        if (prev != null) {
-            // во время красного мигания сетку по кадру не найти, а само поле никуда не сдвинулось
-            empty = redEmpty(p, w, h, prev.left, prev.top, prev.cell);
-            if (empty != null || edges(p, w, h, prev.left, prev.top, prev.cell) >= .9f) g = new float[] {prev.left, prev.top, prev.cell};
-        }
-        if (g == null) g = find(p, w, h);
+        Reading r = peek(p, w, h);
+        if (r != null) return r;
+        float[] g = find(p, w, h);
+        if (g == null) g = findByCells(p, w, h);
         if (g == null) return null;
+        Reading prev = last;
+        // поле в игре не ездит: «сдвинутая на чуть-чуть» сетка — это чаще всего кадр посреди подъёма ряда
+        if (prev != null && w == lastWidth && h == lastHeight && Math.abs(g[0] - prev.left) < g[2] * .6f
+            && Math.abs(g[1] - prev.top) < g[2] * 1.6f && (Math.abs(g[0] - prev.left) > 2.5f || Math.abs(g[1] - prev.top) > 2.5f)) {
+            float[] seen = candidate;
+            candidate = g;
+            if (seen == null || Math.abs(g[0] - seen[0]) > 2.5f || Math.abs(g[1] - seen[1]) > 2.5f) return null;
+        }
+        candidate = null;
+        return fill(p, w, h, g, null);
+    }
+
+    /**
+     * Быстрое чтение только там, где поле было в прошлый раз. null — сейчас там поля нет (ушли из игры, анимация).
+     * Для частых проверок экрана: полный поиск здесь не запускается.
+     */
+    public static synchronized Reading peek(int[] p, int w, int h) {
+        Reading prev = last;
+        if (prev == null || w != lastWidth || h != lastHeight) return null;
+        // во время красного мигания сетку по кадру не найти, а само поле никуда не сдвинулось
+        int[] empty = redEmpty(p, w, h, prev.left, prev.top, prev.cell);
+        // у почти полного поля мало пустых соседних клеток: тогда оно узнаётся по клеткам, а не по сетке
+        if (empty == null && edges(p, w, h, prev.left, prev.top, prev.cell) < .9f
+            && fits(p, w, h, prev.left, prev.top, prev.cell, FIT, NEAR_EDGE) < FIT) return null;
+        return fill(p, w, h, new float[] {prev.left, prev.top, prev.cell}, empty);
+    }
+
+    private static Reading fill(int[] p, int w, int h, float[] g, int[] empty) {
         Reading r = new Reading();
         r.left = g[0];
         r.top = g[1];
@@ -48,10 +86,121 @@ public final class BlockBlastVision {
         // красный слой сначала вычитается из кадра, дальше поле читается как обычно
         int[] q = empty == null ? p : untint(p, w, h, r, empty);
         cells(q, w, h, r);
+        r.moving = between(q, w, h, r);
         next(q, w, h, r);
         last = r;
+        lastWidth = w;
+        lastHeight = h;
         return r;
     }
+
+    /**
+     * Блок на месте занимает клетку целиком, а пустая клетка пуста до самых краёв. Если у нескольких клеток верх
+     * или низ не совпадает с серединой, поле сейчас едет.
+     */
+    private static boolean between(int[] p, int w, int h, Reading r) {
+        float c = r.cell;
+        int wrong = 0;
+        for (int row = 0; row < H; row++) {
+            for (int col = 0; col < W; col++) {
+                boolean taken = (r.rows[row] >> col & 1) != 0;
+                for (float fy = .1f; fy < 1; fy += .8f) {
+                    int n = 0;
+                    for (float fx = .35f; fx <= .66f; fx += .15f) {
+                        int v = value(pixel(p, w, h, r.left + (col + fx) * c, r.top + (row + fy) * c));
+                        if (taken ? v >= 90 : v < 100) n++;
+                    }
+                    if (n == 0) {
+                        wrong++;
+                        break;
+                    }
+                }
+            }
+        }
+        return wrong >= 2;
+    }
+
+    private static final float FIT = .92f;
+    /**
+     * Где внутри клетки смотреть: ближе к краям — проверка точного положения (сдвиг на десятую клетки уже заметен),
+     * ближе к середине — грубый поиск.
+     */
+    private static final float NEAR_EDGE = .135f, INSIDE = .3f;
+
+    /**
+     * Доля клеток, похожих на клетки этой игры: пустая — ровно того цвета, какой положен ей на шахматной доске,
+     * занятая — яркий блок. Работает и когда поле забито почти доверху. enough — ниже этой доли можно не считать.
+     */
+    private static float fits(int[] p, int w, int h, float x, float y, float c, float enough, float inset) {
+        if (x < -2 || y < 0 || x + c * W > w + 2 || y + c * H > h) return 0;
+        int good = 0, empties = 0, misses = 0, allowed = (int) (W * H * (1 - enough));
+        for (int row = 0; row < H; row++) {
+            for (int col = 0; col < W; col++) {
+                boolean light = (row + col) % 2 == 0;
+                int empty = 0, block = 0;
+                for (int i = 0; i < 5; i++) {
+                    int px = pixel(p, w, h, x + (col + (i == 4 ? .5f : i % 2 == 0 ? inset : 1 - inset)) * c,
+                        y + (row + (i == 4 ? .5f : i < 2 ? inset : 1 - inset)) * c);
+                    int red = px >> 16 & 255, g = px >> 8 & 255, b = px & 255;
+                    int v = value(px), low = Math.min(red, Math.min(g, b));
+                    if (v >= 140 || v >= 100 && (v - low) * 100 >= v * 40) block++;
+                    else if (Math.abs(red - (light ? LIGHT_R : EMPTY_R)) <= 10 && Math.abs(g - (light ? LIGHT_G : EMPTY_G)) <= 8
+                        && Math.abs(b - (light ? LIGHT_B : EMPTY_B)) <= 10) empty++;
+                }
+                if (empty >= 4) empties++;
+                if (empty >= 4 || block >= 4) good++;
+                else if (++misses > allowed) return 0;
+            }
+        }
+        return empties < 6 ? 0 : good / (float) (W * H);
+    }
+
+    /** Запасной поиск поля по клеткам: для почти полного поля, когда приложение видит его впервые. */
+    private static float[] findByCells(int[] p, int w, int h) {
+        float min = w / 9.8f, max = Math.min(w / 8.1f, h / 11f);
+        float top = 0, bx = 0, by = 0, bc = 0;
+        for (float c = min; c <= max; c += Math.max(.8f, c / 90f)) {
+            float step = Math.max(3f, c / 6f);
+            for (float y = h * .05f; y + c * H <= h; y += step) {
+                for (float x = 0; x + c * W <= w; x += step) {
+                    float s = fits(p, w, h, x, y, c, FIT, INSIDE);
+                    if (s > top) {
+                        top = s;
+                        bx = x;
+                        by = y;
+                        bc = c;
+                    }
+                }
+            }
+        }
+        if (top < FIT) return null;
+        // середина всех положений, где совпадение не хуже лучшего, — это и есть настоящая сетка
+        float reach = bc * .45f, sx = 0, sy = 0, sc = 0, best = 0;
+        int n = 0;
+        for (float c = bc - 1.2f; c <= bc + 1.2f; c += .4f) {
+            for (float y = by - reach; y <= by + reach; y += 1) {
+                for (float x = bx - reach; x <= bx + reach; x += 1) {
+                    float s = fits(p, w, h, x, y, c, FIT, .18f);
+                    if (s > best + .0001f) {
+                        best = s;
+                        sx = x;
+                        sy = y;
+                        sc = c;
+                        n = 1;
+                    } else if (s >= best - .0001f && s > 0) {
+                        sx += x;
+                        sy += y;
+                        sc += c;
+                        n++;
+                    }
+                }
+            }
+        }
+        return n == 0 ? null : new float[] {sx / n, sy / n, sc / n};
+    }
+
+    /** Отметка в цвете пустой клетки: это светлая клетка доски. */
+    private static final int LIGHT = 1 << 24;
 
     private static float[] find(int[] p, int w, int h) {
         float min = w / 9.8f, max = Math.min(w / 8.1f, h / 11f);
@@ -207,8 +356,8 @@ public final class BlockBlastVision {
         return all < 80 ? 0 : good / (float) all;
     }
 
-    /** Тёмная пустая клетка поля без красного слоя. */
-    private static final int EMPTY_R = 29, EMPTY_G = 36, EMPTY_B = 28;
+    /** Пустые клетки поля без красного слоя: тёмная и светлая клетка шахматной доски. */
+    private static final int EMPTY_R = 29, EMPTY_G = 36, EMPTY_B = 28, LIGHT_R = 37, LIGHT_G = 61, LIGHT_B = 37;
 
     private static int sum(int c) {
         return (c >> 16 & 255) + (c >> 8 & 255) + (c & 255);
@@ -221,7 +370,9 @@ public final class BlockBlastVision {
     private static int[] redEmpty(int[] p, int w, int h, float x, float y, float c) {
         if (x < -2 || y < 0 || x + c * W > w + 2 || y + c * H > h) return null;
         int[] out = new int[W];
+        boolean[] light = new boolean[W];
         int darkest = 0xFFFFFF, red = 0;
+        boolean darkestLight = false;
         for (int col = 0; col < W; col++) {
             int best = 0xFFFFFF;
             for (int row = 0; row < H; row++) {
@@ -231,16 +382,29 @@ public final class BlockBlastVision {
                         y + (row + (i == 4 ? .5f : i < 2 ? .38f : .62f)) * c);
                 }
                 int mid = median(q);
-                if (sum(mid) < sum(best)) best = mid;
+                if (sum(mid) < sum(best)) {
+                    best = mid;
+                    light[col] = (row + col) % 2 == 0;
+                }
             }
             out[col] = best;
-            if (sum(best) < sum(darkest)) darkest = best;
+            if (sum(best) < sum(darkest)) {
+                darkest = best;
+                darkestLight = light[col];
+            }
         }
         for (int col = 0; col < W; col++) {
             // столбец без единой пустой клетки: берём самую тёмную клетку всего поля
-            if (sum(out[col]) > sum(darkest) * 3 / 2) out[col] = darkest;
+            // светлая клетка ярче тёмной, поэтому запас зависит от того, какая нашлась
+            if (sum(out[col]) > sum(darkest) * (light[col] && !darkestLight ? 7 : 5) / 4) {
+                out[col] = darkest;
+                light[col] = darkestLight;
+            }
             int e = out[col], r = e >> 16 & 255, g = e >> 8 & 255, b = e & 255;
-            if (r > g + 15 && r > b + 15 && g < 75 && b < 75) red++;
+            if (r > g + 3 && r > b + 3 && g < 75 && b < 75) red++;
+            // в старшем байте пикселя лежит непрозрачность — вместо неё кладётся отметка светлой клетки
+            out[col] &= 0xFFFFFF;
+            if (light[col]) out[col] |= LIGHT;
         }
         return red >= 6 ? out : null;
     }
@@ -267,8 +431,10 @@ public final class BlockBlastVision {
         int y0 = Math.max(0, (int) r.top), y1 = Math.min(h, (int) (r.top + (H + 1) * r.cell) + 1);
         for (int col = 0; col < W; col++) {
             int e = empty[col];
-            float keep = Math.max(.2f, Math.min(1f, (e >> 8 & 255) / (float) EMPTY_G));
-            float addR = (e >> 16 & 255) - EMPTY_R * keep, addG = (e >> 8 & 255) - EMPTY_G * keep, addB = (e & 255) - EMPTY_B * keep;
+            boolean light = (e & LIGHT) != 0;
+            int er = light ? LIGHT_R : EMPTY_R, eg = light ? LIGHT_G : EMPTY_G, eb = light ? LIGHT_B : EMPTY_B;
+            float keep = Math.max(.2f, Math.min(1f, (e >> 8 & 255) / (float) eg));
+            float addR = (e >> 16 & 255) - er * keep, addG = (e >> 8 & 255) - eg * keep, addB = (e & 255) - eb * keep;
             int from = col == 0 ? x0 : Math.max(x0, (int) (r.left + col * r.cell));
             int to = col == W - 1 ? x1 : Math.min(x1, (int) (r.left + (col + 1) * r.cell));
             for (int y = y0; y < y1; y++) {
@@ -394,10 +560,31 @@ public final class BlockBlastVision {
         return first;
     }
 
+    /** Длины блоков следующего ряда слева направо, например «4+1+1». */
+    private static String lengths(int row) {
+        StringBuilder out = new StringBuilder();
+        for (int s = 0; s < W; ) {
+            if ((row >> s & 1) == 0) {
+                s++;
+                continue;
+            }
+            int len = 1;
+            while (s + len < W && (row >> (8 + s + len - 1) & 1) != 0) len++;
+            out.append(out.length() > 0 ? "+" : "").append(len);
+            s += len;
+        }
+        return out.toString();
+    }
+
     /** Ход для показа: рамка на блоке и рамки клеток, куда его сдвинуть. */
     public static AiDecision decide(Reading r) {
+        return decide(r, false);
+    }
+
+    /** anyway — подсказывать, даже если прочитанные блоки как будто ещё падают (так и не успокоились). */
+    public static AiDecision decide(Reading r, boolean anyway) {
         if (r == null) return AiDecision.waitAndLook("Блокбаст: ищу поле 8×10.");
-        if (!BlockBlastSolver.stable(r.rows)) return AiDecision.waitAndLook("Блоки ещё падают…");
+        if (!anyway && (r.moving || !BlockBlastSolver.stable(r.rows))) return AiDecision.waitAndLook("Блоки ещё падают…");
         BlockBlastSolver.Move m = BlockBlastSolver.best(r.rows, r.next);
         if (m == null) return AiDecision.waitAndLook("Двигать пока нечего.");
         float c = r.cell, in = c * .18f;
@@ -407,6 +594,7 @@ public final class BlockBlastVision {
             + (shift > 0 ? "вправо" : "влево") + " на " + Math.abs(shift);
         if (m.cleared > 0) text += " — исчезнет рядов: " + m.cleared;
         if (m.deadly) text += ". Безопасного хода нет";
+        if (r.next != 0) text += ". Дальше: " + lengths(r.next);
         AiAction a = AiAction.swipe(x + m.len * c / 2, y + c / 2, tx + m.len * c / 2, y + c / 2, 300, text);
         a.cells = new float[m.len][];
         for (int i = 0; i < m.len; i++) a.cells[i] = new float[] {tx + i * c, y, c};

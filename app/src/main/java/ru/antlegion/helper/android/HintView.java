@@ -42,7 +42,7 @@ final class HintView extends View {
     @Override
     protected void onDraw(Canvas c) {
         // во время перепроверки экрана прежняя обводка остаётся, чтобы не мигала
-        if (!ai.showing() && !(ai.busy() && !ai.hints().isEmpty())) return;
+        if (!ai.showing() && !(ai.busy() && (!ai.hints().isEmpty() || ai.message().length() > 0))) return;
         getLocationOnScreen(loc);
         c.save();
         c.translate(-loc[0], -loc[1]); // метки заданы в координатах экрана, а окно может начинаться не с (0, 0)

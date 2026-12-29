@@ -7,7 +7,6 @@ import ru.antlegion.helper.ai.BlockBlastVision;
 import ru.antlegion.helper.ai.TetraVision;
 import ru.antlegion.helper.ai.TetraPlanner;
 import ru.antlegion.helper.ai.MahjongVision;
-import ru.antlegion.helper.ai.SortVision;
 import ru.antlegion.helper.core.MahjongCore;
 import ru.antlegion.helper.core.MahjongSolver;
 import ru.antlegion.helper.core.FlowerCore;
@@ -150,56 +149,6 @@ final class SiteScreenReader {
         return "Стрелок";
     }
 
-
-    private static SortVision.Reading sortRead(Bitmap image) {
-        if (image == null) return null;
-        int w=image.getWidth(), h=image.getHeight();
-        int[] pixels=buffer(w*h);
-        image.getPixels(pixels,0,w,0,0,w,h);
-        return SortVision.read(pixels,w,h);
-    }
-
-    static Long sortState(Bitmap image) {
-        SortVision.Reading r=sortRead(image);
-        if (r==null) return Long.valueOf(-1L);
-        long hash=0xcbf29ce484222325L;
-        for (String flask:r.state()) {
-            hash=(hash ^ flask.hashCode())*0x100000001b3L;
-        }
-        return Long.valueOf(hash);
-    }
-
-    static AiDecision sort(Bitmap image) {
-        SortVision.Reading reading=sortRead(image);
-        if (reading==null) return AiDecision.waitAndLook("Колбы: не удалось уверенно определить границы колб. Уберите меню и дождитесь окончания анимации.");
-        String[] flasks=reading.state();
-        ru.antlegion.helper.core.SortCore.Analysis analysis=
-            ru.antlegion.helper.core.SortCore.analyze(flasks,reading.capacity);
-        if (!analysis.errors.isEmpty()) {
-            return AiDecision.waitAndLook("Колбы найдены ("+flasks.length+"), но распознавание цветов пока не прошло проверку: "+analysis.errors.get(0));
-        }
-        if (analysis.unknown>0) return AiDecision.waitAndLook("Колбы найдены, но часть оттенков распознана неуверенно. Переместите палец/меню с поля и повторите.");
-        if (analysis.total==0) return AiDecision.waitAndLook("Колбы найдены, но жидкости не видно.");
-        ru.antlegion.helper.core.SortCore.Solution solution=
-            ru.antlegion.helper.core.SortCore.solve(flasks,reading.capacity,false,250000);
-        if (!solution.ok) return AiDecision.waitAndLook("Состояние колб распознано, но решение не найдено в пределах лимита поиска. Проверьте поле.");
-        if (!ru.antlegion.helper.core.SortCore.verify(flasks,solution.moves,reading.capacity,false)) {
-            return AiDecision.waitAndLook("Проверка последовательности не пройдена — ход не показываю.");
-        }
-        if (solution.moves.isEmpty()) return AiDecision.done("Колбы уже отсортированы.");
-        ArrayList<AiAction> actions=new ArrayList<AiAction>();
-        int shown=Math.min(3,solution.moves.size());
-        for (int i=0;i<shown;i++) {
-            int[] m=solution.moves.get(i);
-            SortVision.Flask from=reading.flasks.get(m[0]), to=reading.flasks.get(m[1]);
-            float sy=from.bottom-(from.bottom-from.top)*.5f;
-            float dy=to.bottom-(to.bottom-to.top)*.5f;
-            actions.add(AiAction.swipe(from.x,sy,to.x,dy,450,
-                "Ход "+(i+1)+": колба "+(m[0]+1)+" → колба "+(m[1]+1)));
-        }
-        return AiDecision.act("Распознано колб: "+flasks.length+". Найден и проверен план из "+solution.moves.size()+" переливаний. Первые ходы отмечены стрелками.",actions);
-    }
-
     private static int nearestFlower(int[] rgb) {
         return ru.antlegion.helper.ai.SiteGameProfiles.Flower.classify(rgb);
     }
@@ -215,55 +164,132 @@ final class SiteScreenReader {
 
     private static volatile TetraVision.Reading shown;
 
-    private static synchronized BlockBlastVision.Reading blocksRead(Bitmap image) {
+    /** Подсказка на экране больше не соответствует полю (считает последняя проверка состояния). */
+    private static volatile boolean outdated;
+
+    static boolean outdated() {
+        return outdated;
+    }
+
+    /** Сколько проверок подряд поле не видно. */
+    private static int lost;
+
+    /** «Поля не видно»: значение меняется раз в восемь проверок, чтобы изредка запускать полный поиск заново. */
+    private static Long lost() {
+        return Long.valueOf(-1L - lost++ / 8);
+    }
+
+    private static int[] pixels(Bitmap image) {
         int w = image.getWidth(), h = image.getHeight();
         int[] p = buffer(w * h);
         image.getPixels(p, 0, w, 0, 0, w, h);
-        return BlockBlastVision.read(p, w, h);
+        return p;
     }
 
-    /** Отпечаток поля «Блокбаста»: меняется, только когда меняются блоки или полоски; null — поля нет. */
-    static Long blocksState(Bitmap image) {
-        BlockBlastVision.Reading r = blocksRead(image);
-        if (r == null) return null;
+    /** Позиция «Блокбаста», для которой сейчас показана рамка. */
+    private static volatile BlockBlastVision.Reading shownBlocks;
+    private static long dragPrint, dragSince;
+    private static long fallingPrint;
+    private static int moving;
+
+    private static long hash(BlockBlastVision.Reading r) {
         long hash = 0xcbf29ce484222325L;
         for (int row : r.rows) hash = (hash ^ row) * 0x100000001b3L;
-        return Long.valueOf((hash ^ r.next) * 0x100000001b3L);
+        return (hash ^ r.next) * 0x100000001b3L;
     }
 
-    static AiDecision blocks(Bitmap image) {
-        return BlockBlastVision.decide(blocksRead(image));
+    /** Отличается только один ряд и почти тем же числом клеток: блок тащат пальцем, рамка ещё нужна. */
+    private static boolean dragging(BlockBlastVision.Reading was, BlockBlastVision.Reading now) {
+        if (was.next != now.next) return false;
+        int rows = 0;
+        for (int i = 0; i < was.rows.length; i++) {
+            if (was.rows[i] == now.rows[i]) continue;
+            rows++;
+            if (Math.abs(Integer.bitCount(was.rows[i] & 0xFF) - Integer.bitCount(now.rows[i] & 0xFF)) > 1) return false;
+        }
+        return rows == 1;
     }
 
-    static Long tetraState(Bitmap image) {
-        TetraVision.Reading s=shown;
-        if(s==null) return null;
-        int w=image.getWidth(), h=image.getHeight();
-        int[] pixels=buffer(w*h);
-        image.getPixels(pixels,0,w,0,0,w,h);
-        TetraVision.Reading now=TetraVision.peek(pixels,w,h);
-        if(now==null) return Long.valueOf(-1L); // ушли из мини-игры или идёт анимация
+    /** Отпечаток поля «Блокбаста»: меняется, только когда меняются блоки или полоски. */
+    static synchronized Long blocksState(Bitmap image) {
+        BlockBlastVision.Reading now = BlockBlastVision.peek(pixels(image), image.getWidth(), image.getHeight());
+        BlockBlastVision.Reading was = shownBlocks;
+        if (now == null) {
+            outdated = true;
+            return lost();
+        }
+        lost = 0;
+        // посреди движения значение каждый раз новое, чтобы подсказка не считалась по такому кадру
+        // (не дольше нескольких секунд: вдруг это не движение, а постоянный эффект на поле)
+        if (now.moving && moving++ < 10) {
+            outdated = was != null;
+            return Long.valueOf(Long.MIN_VALUE / 2 + moving);
+        }
+        if (!now.moving) moving = 0;
+        long print = hash(now);
+        outdated = was != null && hash(was) != print;
+        if (outdated && dragging(was, now)) {
+            // дольше двух секунд на месте — это уже не перетаскивание, а новая позиция
+            long time = System.currentTimeMillis();
+            if (dragPrint != print) {
+                dragPrint = print;
+                dragSince = time;
+            }
+            if (time - dragSince < 2000) {
+                outdated = false;
+                return Long.valueOf(hash(was));
+            }
+        }
+        return Long.valueOf(print);
+    }
+
+    static synchronized AiDecision blocks(Bitmap image) {
+        BlockBlastVision.Reading r = BlockBlastVision.read(pixels(image), image.getWidth(), image.getHeight());
+        // «блоки падают» второй раз подряд на той же позиции — это уже не анимация, подсказываем как есть
+        boolean anyway = r != null && fallingPrint == hash(r);
+        AiDecision d = BlockBlastVision.decide(r, anyway);
+        fallingPrint = r != null && d.status == AiDecision.WAIT ? hash(r) : 0;
+        shownBlocks = d.status == AiDecision.ACT ? r : null;
+        return d;
+    }
+
+    /** Отпечаток «Тетрамино»: поле и фигуры. Бегущая строка и анимированный фон его не меняют. */
+    static synchronized Long tetraState(Bitmap image) {
+        TetraVision.Reading now = TetraVision.peek(pixels(image), image.getWidth(), image.getHeight());
+        TetraVision.Reading s = shown;
+        outdated = false;
+        if (now == null) return lost(); // ушли из мини-игры, идёт анимация или поле ещё ни разу не найдено
+        lost = 0;
+        if (s == null) return Long.valueOf(TetraVision.stateHash(now) * 2 + (now.piecesOk ? 1 : 0));
         // непонятная фигура в лотке (палец поверх) — не повод убирать подсказку
-        if(!now.piecesOk || !TetraVision.changed(s,now)) return Long.valueOf(TetraVision.stateHash(s));
-        return Long.valueOf(TetraVision.stateHash(now));
+        if (!now.piecesOk || !TetraVision.changed(s, now)) return Long.valueOf(TetraVision.stateHash(s) * 2 + 1);
+        // исчезли занятые клетки — сгорела линия, старая подсказка уже не к месту
+        for (int i = 0; i < s.board.length; i++) if (s.board[i] == 1 && now.board[i] == 0) outdated = true;
+        return Long.valueOf(TetraVision.stateHash(now) * 2 + 1);
     }
 
-    static AiDecision tetra(Bitmap image) {
-        shown=null;
-        int w=image.getWidth(), h=image.getHeight();
-        int[] pixels=buffer(w*h);
-        image.getPixels(pixels,0,w,0,0,w,h);
-        TetraVision.Reading v=TetraVision.read(pixels,w,h);
+    static synchronized AiDecision tetra(Bitmap image, boolean rotate) {
+        shown = null;
+        TetraVision.Reading v = TetraVision.read(pixels(image), image.getWidth(), image.getHeight());
         if(v==null) return AiDecision.waitAndLook("Тетрамино: поле 9×9 не найдено. Откройте мини-игру целиком.");
         if(!v.piecesOk) return AiDecision.waitAndLook("Поле найдено, фигуры читаются неуверенно — подождите, пока закончится анимация.");
-        TetraPlanner.Move move=TetraPlanner.best(v.board,v.pieces,false);
+        TetraPlanner.Move move=TetraPlanner.best(v.board,v.pieces,rotate);
         if(move==null) return AiDecision.waitAndLook("Ни одна из фигур в лотке не помещается (или лоток пуст).");
         shown=v;
         TetraPlanner.Geometry geo=new TetraPlanner.Geometry();
         geo.boardX=v.left; geo.boardY=v.top; geo.boardSide=v.cell*TetraCore.SIZE;
         for(int i=0;i<3;i++){geo.slotX[i]=v.slotX[i];geo.slotY[i]=v.slotY[i];}
+        AiAction action=TetraPlanner.toAction(move,geo);
+        String text="Поставьте обведённую фигуру в подсвеченное место.";
+        if(move.rot>0) {
+            text="Поверните обведённую фигуру нажатием ("+move.rot+" раз) и поставьте в подсвеченное место.";
+            // рамка в лотке — по тому, как фигура лежит сейчас, а не после поворота
+            float sw=(TetraCore.width(v.pieces[move.slot])*.555f+.15f)*v.cell;
+            float sh=(TetraCore.height(v.pieces[move.slot])*.555f+.15f)*v.cell;
+            action.source=new float[] {v.slotX[move.slot]-sw/2,v.slotY[move.slot]-sh/2,sw,sh};
+        }
         List<AiAction> actions=new ArrayList<AiAction>();
-        actions.add(TetraPlanner.toAction(move,geo));
-        return AiDecision.act("Поставьте обведённую фигуру в подсвеченное место.",actions);
+        actions.add(action);
+        return AiDecision.act(text,actions);
     }
 }
