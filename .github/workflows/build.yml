@@ -101,6 +101,7 @@ jobs:
           test -n "$VERSION_NAME"
 
           APK_NAME="mivix-${VERSION_NAME}-${VERSION_CODE}.apk"
+          [[ "$APK_NAME" =~ ^[A-Za-z0-9._-]+\.apk$ ]]
           APK_FILE="$RUNNER_TEMP/$APK_NAME"
           cp "$APK_SOURCE" "$APK_FILE"
           APK_SHA256="$(sha256sum "$APK_FILE" | awk '{print $1}')"
@@ -127,13 +128,24 @@ jobs:
           chmod 600 "$HOME/.ssh/known_hosts"
 
           REMOTE="$VPS_USER@$VPS_HOST"
-          ssh -o BatchMode=yes "$REMOTE" "mkdir -p '$VPS_UPDATE_PATH'"
-          scp -o BatchMode=yes "$APK_FILE" "$REMOTE:$VPS_UPDATE_PATH/$APK_NAME"
+          # Загружаем под временными именами: действующая версия остаётся доступной,
+          # пока новый APK и метаданные не загружены и не проверены.
+          scp -o BatchMode=yes "$APK_FILE" "$REMOTE:$VPS_UPDATE_PATH/$APK_NAME.tmp"
           scp -o BatchMode=yes "$RUNNER_TEMP/latest.json" "$REMOTE:$VPS_UPDATE_PATH/latest.json.tmp"
-          ssh -o BatchMode=yes "$REMOTE" "mv '$VPS_UPDATE_PATH/latest.json.tmp' '$VPS_UPDATE_PATH/latest.json'"
+
+          # Проверяем контрольную сумму, атомарно переключаем latest.json и удаляем
+          # только старые APK MIVIX из этого каталога.
+          ssh -o BatchMode=yes "$REMOTE" "set -eu
+            cd '$VPS_UPDATE_PATH'
+            printf '%s  %s\n' '$APK_SHA256' '$APK_NAME.tmp' | sha256sum -c -
+            mv -f '$APK_NAME.tmp' '$APK_NAME'
+            mv -f latest.json.tmp latest.json
+            find . -maxdepth 1 -type f -name 'mivix-*.apk' ! -name '$APK_NAME' -delete
+          "
 
           echo "Опубликовано: $APK_NAME (versionCode $VERSION_CODE)"
           echo "SHA-256: $APK_SHA256"
+          echo "Старые APK MIVIX удалены."
 
       - name: Журнал сборки (если что-то пошло не так)
         if: always()
