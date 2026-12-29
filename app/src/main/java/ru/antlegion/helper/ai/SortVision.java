@@ -71,41 +71,10 @@ public final class SortVision {
         }
     }
 
-    /** Ищет светлые горизонтальные ободки колб. При неудаче использует проверенную геометрию игры. */
-    private static List<Float> rimCenters(int[] p,int w,int h,float ny) {
-        int y0=Math.round(ny*h), from=Math.max(0,y0-Math.max(2,h/350)), to=Math.min(h-1,y0+Math.max(2,h/350));
-        boolean[] hit=new boolean[w];
-        for(int x=0;x<w;x++) {
-            for(int y=from;y<=to;y++) {
-                int c=pixel(p,w,h,x,y), r=ch(c,16),g=ch(c,8),b=ch(c,0);
-                int max=Math.max(r,Math.max(g,b)), min=Math.min(r,Math.min(g,b));
-                if(max>158 && max-min<105) { hit[x]=true; break; }
-            }
-        }
-        ArrayList<Float> centers=new ArrayList<Float>();
-        int x=0;
-        while(x<w) {
-            if(!hit[x]) { x++; continue; }
-            int a=x,last=x;
-            while(x<w) {
-                if(hit[x]) last=x;
-                else if(x-last>Math.max(3,w/180)) break;
-                x++;
-            }
-            int width=last-a+1;
-            if(width>=w*.035f && width<=w*.14f) centers.add((a+last)/(2f*w));
-            x=Math.max(x,last+1);
-        }
-        return centers;
-    }
-
-    private static List<Float> centers(int[] p,int w,int h,float row,float[] fallback) {
-        List<Float> found=rimCenters(p,w,h,row);
-        if(found.size()>=1 && found.size()<=SortCore.MAX_FLASKS) return found;
-        ArrayList<Float> out=new ArrayList<Float>();
-        for(float x:fallback) out.add(x);
-        return out;
-    }
+    // Координаты слотов калиброваны по реальному экрану Water Sort.
+    // Не пытаемся искать белые ободки: фоновые блики и линии интерфейса давали ложные центры.
+    private static final float[] TOP_X={.138f,.285f,.429f,.574f,.716f,.861f};
+    private static final float[] BOTTOM_X={.356f,.501f,.646f};
 
     private static void readRow(int[] p,int w,int h,Reading out,List<Cell> cells,
                                 List<Float> xs,float nt,float nb) {
@@ -124,7 +93,7 @@ public final class SortVision {
                 int bg=(((ch(left,16)+ch(right,16))/2)<<16)
                     |(((ch(left,8)+ch(right,8))/2)<<8)|((ch(left,0)+ch(right,0))/2);
                 // Прозрачная пустая клетка показывает фон. Оттенок жидкости отличается от фона.
-                boolean occupied=dist(rgb,bg)>3*42*42;
+                boolean occupied=dist(rgb,bg)>3*34*34;
                 cells.add(new Cell(rgb,fi,level,occupied));
             }
             out.flasks.add(f);
@@ -185,25 +154,21 @@ public final class SortVision {
     public static Reading read(int[] p,int w,int h) {
         if(p==null||w<240||h<400||p.length<w*h) return null;
         Reading out=new Reading();
-        List<Float> top=centers(p,w,h,.298f,TOP_X);
-        List<Float> bottom=centers(p,w,h,.514f,BOTTOM_X);
-        if(top.size()+bottom.size()<SortCore.MIN_FLASKS
-                || top.size()+bottom.size()>SortCore.MAX_FLASKS) return null;
         ArrayList<Cell> cells=new ArrayList<Cell>();
-        readRow(p,w,h,out,cells,top,.306f,.444f);
-        readRow(p,w,h,out,cells,bottom,.522f,.660f);
+        // Девять возможных слотов: пустые колбы тоже являются частью игрового поля.
+        readRow(p,w,h,out,cells,asList(TOP_X),.306f,.444f);
+        readRow(p,w,h,out,cells,asList(BOTTOM_X),.522f,.660f);
         if(!assignColors(out,cells)) return null;
         int total=0;
         for(Flask f:out.flasks) total+=f.colors.length();
         if(total<8) return null;
-        // Не принимаем кадр, если жидкость распознана с пропусками между занятыми уровнями.
-        for(Flask f:out.flasks) {
-            boolean gap=false;
-            for(int i=0;i<out.capacity;i++) {
-                // Проверка заполненности выполняется по исходным cell-записям ниже.
-            }
-        }
         out.confidence=1f;
+        return out;
+    }
+
+    private static List<Float> asList(float[] values) {
+        ArrayList<Float> out=new ArrayList<Float>();
+        for(float value:values) out.add(value);
         return out;
     }
 }
