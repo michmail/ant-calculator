@@ -103,7 +103,6 @@ public final class CalcTexts {
     public static final String SUPPORT_CHAT = "Чат — скоро";
     public static final String SUPPORT_DONATE = "Поддержать — скоро";
     public static final String FOOTER_COPY = "MIVIX 2026–2027";
-    public static final String FOOTER_NOTE = "Неофициальный сайт для игроков. Не связан с разработчиками игры Ant Legion.";
 
     // ---------------------------------------------------------------- окно «Инструкция»
     public static final String INSTRUCTION_TITLE = "Как пользоваться калькулятором";

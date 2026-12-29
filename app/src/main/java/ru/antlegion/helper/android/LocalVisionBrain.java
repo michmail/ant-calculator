@@ -56,6 +56,10 @@ final class LocalVisionBrain implements LocalBrain {
     private static Long compute(Object frame, AiTask task) {
         if (!(frame instanceof Bitmap)) return null;
         if (task == AiTask.MAHJONG) return SiteScreenReader.mahjongState((Bitmap) frame);
+        if (task == AiTask.BLOCKS) {
+            Long blocks = SiteScreenReader.blocksState((Bitmap) frame);
+            return blocks != null ? blocks : Long.valueOf(grid((Bitmap) frame));
+        }
         if (task != AiTask.TETRA) return null;
         Long state = SiteScreenReader.tetraState((Bitmap) frame);
         return state != null ? state : Long.valueOf(grid((Bitmap) frame));
@@ -89,6 +93,8 @@ final class LocalVisionBrain implements LocalBrain {
                     Bitmap image=(Bitmap)obs.frame;
                     if (obs.task == AiTask.TETRA) {
                         result = SiteScreenReader.tetra(image);
+                    } else if (obs.task == AiTask.BLOCKS) {
+                        result = SiteScreenReader.blocks(image);
                     } else if (obs.task == AiTask.MAHJONG) {
                         result = SiteScreenReader.mahjong(image);
                     } else if (obs.task == AiTask.FLOWER) {
@@ -99,7 +105,7 @@ final class LocalVisionBrain implements LocalBrain {
                             ? AiDecision.waitAndLook("Ловушка: ищу поле 5×5 по профилю сайта.")
                             : AiDecision.waitAndLook("Поле ловушки 5×5 найдено. Сверяю состояние клеток и переключатель режима; пока не выдаю ход, чтобы не перепутать «Избегать» и «Создать».");
                     } else {
-                        result = AiDecision.waitAndLook("Профиль этого раздела Ant Legion Helper загружен; локальное чтение его игровых элементов ещё не прошло проверку.");
+                        result = AiDecision.waitAndLook("Профиль этого раздела MIVIX загружен; локальное чтение его игровых элементов ещё не прошло проверку.");
                     }
                 } catch(Throwable e) {
                     result=AiDecision.error("Ошибка локального распознавания: "+e.getClass().getSimpleName());

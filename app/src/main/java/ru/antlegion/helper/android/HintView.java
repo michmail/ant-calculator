@@ -12,6 +12,7 @@ import java.util.List;
 
 import ru.antlegion.helper.ai.AiHelper;
 import ru.antlegion.helper.ai.AiHint;
+import ru.antlegion.helper.ai.AiTask;
 
 /**
  * Прозрачный слой поверх игры с метками ИИ-подсказок. Касания не перехватывает (окно с FLAG_NOT_TOUCHABLE): нажимать
@@ -140,6 +141,8 @@ final class HintView extends View {
         if (h.source != null) {
             float[] r = h.source;
             stroke.setStrokeWidth(3f * d);
+            // в «Блокбасте» блок сам бывает жёлтым — его обводим белым
+            if (ai.task == AiTask.BLOCKS) stroke.setColor(0xFFFFFFFF);
             c.drawRoundRect(new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]), 8f * d, 8f * d, stroke);
         }
     }

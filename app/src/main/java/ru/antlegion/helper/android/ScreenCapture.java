@@ -1,7 +1,6 @@
 package ru.antlegion.helper.android;
 
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -12,7 +11,6 @@ import android.media.Image;
 import android.media.ImageReader;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
@@ -23,11 +21,7 @@ import android.util.DisplayMetrics;
 import android.view.WindowManager;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.OutputStream;
 import java.nio.ByteBuffer;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Locale;
 
 import ru.antlegion.helper.ui.AppCore;
@@ -358,51 +352,7 @@ public final class ScreenCapture {
         });
     }
 
-    // ------------------------------------------------------------------ сохранение снимка
-
-    /**
-     * Сохраняет PNG: на Android 10+ в галерею (Pictures/AntHelper), на старых — в папку приложения.
-     * Возвращает понятное описание места или null при ошибке. Вызывать не из основного потока.
-     */
-    public static String savePng(Context c, Bitmap bmp) {
-        String name = "AntHelper_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".png";
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentResolver cr = c.getContentResolver();
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
-                v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
-                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/AntHelper");
-                v.put(MediaStore.Images.Media.IS_PENDING, 1);
-                Uri u = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
-                if (u == null) return null;
-                OutputStream os = cr.openOutputStream(u);
-                if (os == null) return null;
-                try {
-                    bmp.compress(Bitmap.CompressFormat.PNG, 100, os);
-                } finally {
-                    os.close();
-                }
-                v.clear();
-                v.put(MediaStore.Images.Media.IS_PENDING, 0);
-                cr.update(u, v, null, null);
-                return "галерея → MIVIX";
-            }
-            File dir = c.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-            if (dir == null) return null;
-            dir.mkdirs();
-            File f = new File(dir, name);
-            FileOutputStream os = new FileOutputStream(f);
-            try {
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, os);
-            } finally {
-                os.close();
-            }
-            return f.getAbsolutePath();
-        } catch (Exception e) {
-            return null;
-        }
-    }
+    // ------------------------------------------------------------------ файлы прошлых версий
 
     /**
      * Удаляет снимки приложения (только свои): all=true — все, иначе только старше суток. Возвращает, сколько удалено.
@@ -415,69 +365,22 @@ public final class ScreenCapture {
             if (Build.VERSION.SDK_INT >= 29) {
                 String sel = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ? AND " + MediaStore.Images.Media.DISPLAY_NAME + " LIKE ?"
                     + (all ? "" : " AND " + MediaStore.Images.Media.DATE_ADDED + " < ?");
-                String[] args = all ? new String[] {"Pictures/AntHelper%", "AntHelper_%"}
-                    : new String[] {"Pictures/AntHelper%", "AntHelper_%", String.valueOf(cutoff)};
-                n = c.getContentResolver().delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, sel, args);
+                for (String app : new String[] {"MIVIX", "AntHelper"}) {
+                    String[] args = all ? new String[] {"Pictures/" + app + "%", app + "_%"}
+                        : new String[] {"Pictures/" + app + "%", app + "_%", String.valueOf(cutoff)};
+                    n += c.getContentResolver().delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, sel, args);
+                }
             } else {
                 File dir = c.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
                 File[] fs = dir == null ? null : dir.listFiles();
                 if (fs != null) {
                     for (File f : fs) {
-                        if (f.getName().startsWith("AntHelper_") && (all || f.lastModified() < cutoff * 1000L) && f.delete()) n++;
+                        if ((f.getName().startsWith("MIVIX_") || f.getName().startsWith("AntHelper_")) && (all || f.lastModified() < cutoff * 1000L) && f.delete()) n++;
                     }
                 }
             }
         } catch (RuntimeException ignored) {
         }
         return n;
-    }
-
-    /** То же в фоне, с итогом в уведомлении-подсказке. */
-    public static void cleanSnapshotsAsync(final Context c) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                final int n = cleanSnapshots(c, true);
-                new Handler(Looper.getMainLooper()).post(new Runnable() {
-                    @Override
-                    public void run() {
-                        Sys.toast(c, n > 0 ? "Удалено снимков: " + n : "Снимков нет");
-                    }
-                });
-            }
-        }, "ant-clean").start();
-    }
-
-    /** Снимок «в галерею»: берёт свежий кадр, сохраняет в фоне и показывает итог. */
-    public static void snapshot(final Context c, final Runnable beforeGrab, final Runnable afterGrab, long timeoutMs) {
-        final ScreenCapture cap = get();
-        if (!cap.isActive()) {
-            Sys.toast(c, "Сначала включите захват экрана");
-            return;
-        }
-        if (beforeGrab != null) beforeGrab.run();
-        cap.grabFresh(timeoutMs, new FrameListener() {
-            @Override
-            public void onFrame(final Bitmap b) {
-                if (afterGrab != null) afterGrab.run();
-                if (b == null) {
-                    Sys.toast(c, "Кадра пока нет. Попробуйте ещё раз");
-                    return;
-                }
-                new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        final String where = savePng(c, b);
-                        b.recycle();
-                        new Handler(Looper.getMainLooper()).post(new Runnable() {
-                            @Override
-                            public void run() {
-                                Sys.toast(c, where == null ? "Не удалось сохранить снимок" : "Снимок сохранён: " + where);
-                            }
-                        });
-                    }
-                }, "ant-save").start();
-            }
-        });
     }
 }

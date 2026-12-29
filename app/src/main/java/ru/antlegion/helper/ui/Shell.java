@@ -41,19 +41,14 @@ public final class Shell implements Ui.Screen {
 
         String pasteText();
 
-        /** Захват экрана: идёт ли он, запуск (системный запрос), остановка, снимок в галерею, состояние для показа. */
+        /** Захват экрана: идёт ли он, запуск (системный запрос), остановка, состояние для показа. */
         boolean captureRunning();
 
         void captureStart();
 
         void captureStop();
 
-        void captureSnapshot();
-
         String captureStatus();
-
-        /** Стереть все снимки экрана, сохранённые приложением. */
-        void captureDeleteSnapshots();
     }
 
     public static final int HOME = 0, CALC = 1, TETRA = 2, SETTINGS = 3, TRAP = 4, FLOWER = 5, AI = 6, SORT = 7, HEX = 8, AMBER = 9, LEGACY = 10, ADV = 11;
@@ -379,15 +374,9 @@ public final class Shell implements Ui.Screen {
             if (ui.button("Включить захват", Icons.PLAY, Ui.PRIMARY, 48)) pf.captureStart();
             ui.hint("Android спросит разрешение — выберите «Весь экран». Игры с защитой от записи могут показывать чёрный кадр.");
         } else {
-            ui.row(1.2f, 1f);
-            ui.cell(0);
-            if (ui.button("Снимок в галерею", Ui.SECONDARY)) pf.captureSnapshot();
-            ui.cell(1);
             if (ui.button("Выключить", Ui.DANGER)) pf.captureStop();
-            ui.rowEnd();
         }
-        if (ui.button("Удалить сохранённые снимки", Ui.GHOST)) pf.captureDeleteSnapshots();
-        ui.hint("Снимки удаляются сами через сутки. ИИ-подсказки кадры на телефоне не сохраняют.");
+        ui.hint("Приложение не сохраняет кадры: они читаются в памяти телефона.");
         ui.cardEnd();
     }
 

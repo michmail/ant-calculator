@@ -435,7 +435,7 @@ public final class AiHelper {
 
     private void scheduleAutoPoll(final int id) {
         // Маджонг и тетрамино распознаются на телефоне — короткий цикл, чтобы подсказка не запаздывала.
-        boolean local = brain instanceof LocalBrain && (task == AiTask.MAHJONG || task == AiTask.TETRA);
+        boolean local = brain instanceof LocalBrain && (task == AiTask.MAHJONG || task == AiTask.TETRA || task == AiTask.BLOCKS);
         scheduleAutoPoll(id, local ? 300L : task == AiTask.MAHJONG ? 500L : Math.max(2, refreshSec) * 1000L);
     }
 

@@ -758,30 +758,10 @@ public class OverlayService extends Service {
         }
 
         @Override
-        public void captureSnapshot() {
-            // на время снимка прячем шарик и панель, чтобы они не попали в кадр
-            ScreenCapture.snapshot(OverlayService.this, new Runnable() {
-                @Override
-                public void run() {
-                    setOverlayVisible(false);
-                }
-            }, new Runnable() {
-                @Override
-                public void run() {
-                    setOverlayVisible(true);
-                }
-            }, 700L);
-        }
-
-        @Override
         public String captureStatus() {
             return ScreenCapture.get().status();
         }
 
-        @Override
-        public void captureDeleteSnapshots() {
-            ScreenCapture.cleanSnapshotsAsync(OverlayService.this);
-        }
     }
 
     private void setOverlayVisible(boolean visible) {

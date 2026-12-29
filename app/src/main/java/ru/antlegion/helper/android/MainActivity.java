@@ -393,17 +393,8 @@ public class MainActivity extends Activity implements Shell.Platform {
     }
 
     @Override
-    public void captureSnapshot() {
-        ScreenCapture.snapshot(this, null, null, 600L);
-    }
-
-    @Override
     public String captureStatus() {
         return ScreenCapture.get().status();
     }
 
-    @Override
-    public void captureDeleteSnapshots() {
-        ScreenCapture.cleanSnapshotsAsync(this);
-    }
 }

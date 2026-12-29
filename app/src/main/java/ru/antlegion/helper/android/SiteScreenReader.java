@@ -3,6 +3,7 @@ package ru.antlegion.helper.android;
 import android.graphics.Bitmap;
 import ru.antlegion.helper.ai.AiDecision;
 import ru.antlegion.helper.ai.AiAction;
+import ru.antlegion.helper.ai.BlockBlastVision;
 import ru.antlegion.helper.ai.TetraVision;
 import ru.antlegion.helper.ai.TetraPlanner;
 import ru.antlegion.helper.ai.MahjongVision;
@@ -162,6 +163,26 @@ final class SiteScreenReader {
     }
 
     private static volatile TetraVision.Reading shown;
+
+    private static synchronized BlockBlastVision.Reading blocksRead(Bitmap image) {
+        int w = image.getWidth(), h = image.getHeight();
+        int[] p = buffer(w * h);
+        image.getPixels(p, 0, w, 0, 0, w, h);
+        return BlockBlastVision.read(p, w, h);
+    }
+
+    /** Отпечаток поля «Блокбаста»: меняется, только когда меняются блоки или полоски; null — поля нет. */
+    static Long blocksState(Bitmap image) {
+        BlockBlastVision.Reading r = blocksRead(image);
+        if (r == null) return null;
+        long hash = 0xcbf29ce484222325L;
+        for (int row : r.rows) hash = (hash ^ row) * 0x100000001b3L;
+        return Long.valueOf((hash ^ r.next) * 0x100000001b3L);
+    }
+
+    static AiDecision blocks(Bitmap image) {
+        return BlockBlastVision.decide(blocksRead(image));
+    }
 
     static Long tetraState(Bitmap image) {
         TetraVision.Reading s=shown;
