@@ -9,6 +9,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master, improve-tetra-remove-cloudflare-legacy, improve-tetra-recognition-planner-v2, mivix-score-bubble, feature/mahjong-triples, feature/mahjong-vision-v2, feature/mahjong-highlight-fast]
+    paths:
+      - 'app/**'
+      - 'desktop/**'
+      - 'gradle/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build.yml'
 
 permissions:
   contents: write
