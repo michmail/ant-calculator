@@ -107,9 +107,9 @@ public final class SortVision {
                     last = y;
                 }
             }
-            if (first >= 0 && last - first > h / 12) thicknesses.add((last-first+1) / 4);
+            if (first >= 0 && last - first > h / 12) thicknesses.add(Math.max(1,(last-first+1) / 3));
         }
-        int cellH = median(thicknesses);
+        int cellH = thicknesses.isEmpty() ? 0 : Collections.max(thicknesses);
         if (cellH < h / 35) return null;
 
         Reading out = new Reading();
