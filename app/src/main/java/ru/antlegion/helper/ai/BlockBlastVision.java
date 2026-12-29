@@ -207,7 +207,7 @@ public final class BlockBlastVision {
                         int v = Math.max(red, Math.max(gr, blue));
                         int low = Math.min(red, Math.min(gr, blue));
                         // Любой достаточно выраженный оттенок: включая пастельные радужные блоки.
-                        if (v >= 78 && v - low >= Math.max(24, v * 22 / 100)) {
+                        if (v >= 65 && v - low >= Math.max(18, v * 12 / 100)) {
                             hit++;
                             sr += red;
                             sg += gr;
@@ -246,45 +246,48 @@ public final class BlockBlastVision {
         int red = px >> 16 & 255, gr = px >> 8 & 255, blue = px & 255;
         int max = Math.max(red, Math.max(gr, blue));
         int min = Math.min(red, Math.min(gr, blue));
-        return max >= 82 && max - min >= Math.max(25, max * 20 / 100);
+        return max >= 68 && max - min >= Math.max(18, max * 12 / 100);
     }
 
-    /** Считывает цветную полосу следующего ряда, включая радужные оттенки. */
+    /** Считывает полоски следующего ряда несколькими горизонтальными сэмплами. */
     private static void next(int[] p, int w, int h, Reading r) {
         float c = r.cell, bottom = r.top + H * c;
-        float line = -1;
-        int most = 0;
-        float scanEnd = Math.min(h, bottom + c * 1.45f);
-        for (float y = bottom + c * .08f; y < scanEnd; y += 2) {
+        float line = -1; int most = 0;
+        // Полоски расположены сразу под сеткой; кнопки ниже не захватываем.
+        float scanEnd = Math.min(h, bottom + c * .68f);
+        for (float y = bottom + c * .06f; y < scanEnd; y += 1.5f) {
             int n = 0;
-            for (float x = r.left; x < r.left + W * c; x += 2) {
-                if (chromatic(pixel(p, w, h, x, y))) n++;
-            }
-            if (n > most) {
-                most = n;
-                line = y;
-            }
+            for (float x = r.left; x < r.left + W * c; x += 2) if (chromatic(pixel(p,w,h,x,y))) n++;
+            if (n > most) { most = n; line = y; }
         }
         r.next = 0;
-        if (line < 0 || most < Math.max(8, (int)(c * 1.2f))) return;
+        if (line < 0 || most < Math.max(7,(int)(c*.8f))) return;
         int bits = 0;
-        for (int col = 0; col < W; col++) {
-            int hit = 0;
-            for (int i = 0; i < 11; i++) {
-                float x = r.left + (col + .12f + .76f * i / 10f) * c;
-                if (chromatic(pixel(p, w, h, x, line))) hit++;
+        for (int col=0; col<W; col++) {
+            int hit=0, samples=0;
+            for (int iy=-3; iy<=3; iy++) {
+                float y=line+iy*Math.max(1f,c*.018f);
+                for (int ix=0; ix<11; ix++) {
+                    float x=r.left+(col+.12f+.76f*ix/10f)*c; samples++;
+                    if (chromatic(pixel(p,w,h,x,y))) hit++;
+                }
             }
-            if (hit >= 4) bits |= 1 << col;
+            if (hit>=samples*.28f) bits|=1<<col;
         }
-        for (int col = 0; col + 1 < W; col++) {
-            if ((bits >> col & 3) != 3) continue;
-            int joined = 0;
-            for (float dx = -c * .07f; dx <= c * .07f; dx += 1) {
-                if (chromatic(pixel(p, w, h, r.left + (col + 1) * c + dx, line))) joined++;
+        // Соседние клетки объединяются только при отсутствии тёмного зазора.
+        for (int col=0; col+1<W; col++) {
+            if ((bits>>col&3)!=3) continue;
+            int dark=0,samples=0; float bx=r.left+(col+1)*c;
+            for (int iy=-3; iy<=3; iy++) {
+                float y=line+iy*Math.max(1f,c*.018f);
+                for (int ix=-3; ix<=3; ix++) {
+                    int px=pixel(p,w,h,bx+ix*Math.max(1f,c*.018f),y); samples++;
+                    if (value(px)<92) dark++;
+                }
             }
-            if (joined >= 2) bits |= 1 << (8 + col);
+            if (dark<samples*.38f) bits|=1<<(8+col);
         }
-        r.next = (bits & 0xFF) == 0xFF && bits >> 8 == 0x7F ? 0 : bits;
+        r.next=bits;
     }
 
     private static String name(int rgb) {
@@ -310,8 +313,9 @@ public final class BlockBlastVision {
         float c = r.cell, in = c * .18f;
         float y = r.top + m.row * c, x = r.left + m.from * c, tx = r.left + m.to * c;
         int shift = m.to - m.from;
-        String text = "Сдвиньте " + name(r.colors[m.row * W + m.from]) + "блок (ряд " + (H - m.row) + " снизу) "
-            + (shift > 0 ? "вправо" : "влево") + " на " + Math.abs(shift);
+        String text = "Перетащите блок в рамке (ряд " + (H - m.row) + " снизу) "
+            + (shift > 0 ? "вправо" : "влево") + " на " + Math.abs(shift)
+            + " клеток. Рамка — откуда брать; подсвеченные клетки — куда поставить";
         if (m.cleared > 0) text += " — исчезнет рядов: " + m.cleared;
         if (r.next == 0) text += ". Следующий ряд не распознан — расчёт без него";
         if (m.deadly) text += ". Внимание: после хода поле может переполниться";
