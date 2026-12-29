@@ -49,7 +49,7 @@ public final class SortVision {
     private static boolean liquidPixel(int c) {
         int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
         int hi = Math.max(r, Math.max(g, b)), lo = Math.min(r, Math.min(g, b));
-        return hi - lo > 24 || hi < 72 || (hi > 224 && lo > 205);
+        return hi - lo > 24 || (hi > 224 && lo > 205);
     }
 
     private static int background(int[] p, int w, int h, int y) {
