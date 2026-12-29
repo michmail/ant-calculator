@@ -149,6 +149,56 @@ final class SiteScreenReader {
         return "Стрелок";
     }
 
+
+    private static SortVision.Reading sortRead(Bitmap image) {
+        if (image == null) return null;
+        int w=image.getWidth(), h=image.getHeight();
+        int[] pixels=buffer(w*h);
+        image.getPixels(pixels,0,w,0,0,w,h);
+        return SortVision.read(pixels,w,h);
+    }
+
+    static Long sortState(Bitmap image) {
+        SortVision.Reading r=sortRead(image);
+        if (r==null) return Long.valueOf(-1L);
+        long hash=0xcbf29ce484222325L;
+        for (String flask:r.state()) {
+            hash=(hash ^ flask.hashCode())*0x100000001b3L;
+        }
+        return Long.valueOf(hash);
+    }
+
+    static AiDecision sort(Bitmap image) {
+        SortVision.Reading reading=sortRead(image);
+        if (reading==null) return AiDecision.waitAndLook("Колбы: не удалось уверенно определить границы колб. Уберите меню и дождитесь окончания анимации.");
+        String[] flasks=reading.state();
+        ru.antlegion.helper.core.SortCore.Analysis analysis=
+            ru.antlegion.helper.core.SortCore.analyze(flasks,reading.capacity);
+        if (!analysis.errors.isEmpty()) {
+            return AiDecision.waitAndLook("Колбы найдены ("+flasks.length+"), но распознавание цветов пока не прошло проверку: "+analysis.errors.get(0));
+        }
+        if (analysis.unknown>0) return AiDecision.waitAndLook("Колбы найдены, но часть оттенков распознана неуверенно. Переместите палец/меню с поля и повторите.");
+        if (analysis.total==0) return AiDecision.waitAndLook("Колбы найдены, но жидкости не видно.");
+        ru.antlegion.helper.core.SortCore.Solution solution=
+            ru.antlegion.helper.core.SortCore.solve(flasks,reading.capacity,false,250000);
+        if (!solution.ok) return AiDecision.waitAndLook("Состояние колб распознано, но решение не найдено в пределах лимита поиска. Проверьте поле.");
+        if (!ru.antlegion.helper.core.SortCore.verify(flasks,solution.moves,reading.capacity,false)) {
+            return AiDecision.waitAndLook("Проверка последовательности не пройдена — ход не показываю.");
+        }
+        if (solution.moves.isEmpty()) return AiDecision.done("Колбы уже отсортированы.");
+        ArrayList<AiAction> actions=new ArrayList<AiAction>();
+        int shown=Math.min(3,solution.moves.size());
+        for (int i=0;i<shown;i++) {
+            int[] m=solution.moves.get(i);
+            SortVision.Flask from=reading.flasks.get(m[0]), to=reading.flasks.get(m[1]);
+            float sy=from.bottom-(from.bottom-from.top)*.5f;
+            float dy=to.bottom-(to.bottom-to.top)*.5f;
+            actions.add(AiAction.swipe(from.x,sy,to.x,dy,450,
+                "Ход "+(i+1)+": колба "+(m[0]+1)+" → колба "+(m[1]+1)));
+        }
+        return AiDecision.act("Распознано колб: "+flasks.length+". Найден и проверен план из "+solution.moves.size()+" переливаний. Первые ходы отмечены стрелками.",actions);
+    }
+
     private static int nearestFlower(int[] rgb) {
         return ru.antlegion.helper.ai.SiteGameProfiles.Flower.classify(rgb);
     }
