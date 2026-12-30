@@ -29,7 +29,6 @@ import javax.net.ssl.HttpsURLConnection;
 final class UpdateManager {
     private static final String HOST = "vi-mix.ru";
     private static final String BASE = "https://" + HOST + "/updates/mivix/";
-    private static final String CERT_SHA256 = "8B7E5F9A32B8262CCD9F5C4115571314D25D974F446913C02629559AD8C17A00";
     private static final String PENDING_APK = "mivix-update.apk";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
@@ -39,8 +38,23 @@ final class UpdateManager {
         this.activity = activity;
     }
 
+    private static final String LAST_AUTO_CHECK = "mivix_last_auto_update_check";
+    private static final long AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
+
     void check() {
-        Sys.toast(activity, "Проверяем обновления…");
+        check(false);
+    }
+
+    /** Тихая автоматическая проверка не чаще одного раза в 6 часов. */
+    void checkOnLaunch() {
+        long last = activity.getSharedPreferences("mivix_updates", Context.MODE_PRIVATE)
+            .getLong(LAST_AUTO_CHECK, 0L);
+        if (System.currentTimeMillis() - last < AUTO_CHECK_INTERVAL_MS) return;
+        check(true);
+    }
+
+    private void check(final boolean automatic) {
+        if (!automatic) Sys.toast(activity, "Проверяем обновления…");
         WORKER.execute(new Runnable() {
             @Override public void run() {
                 try {
@@ -55,33 +69,46 @@ final class UpdateManager {
                     final long remote = json.getLong("versionCode");
                     final String description = json.optString("description", "Доступно новое обновление.");
                     final String apkName = json.getString("apk");
+                    final String expectedSha = json.optString("sha256", "");
+                    if (remote < 1) throw new IllegalStateException("Некорректный номер версии");
                     if (apkName.length() == 0 || !apkName.matches("[A-Za-z0-9._-]+")) {
-                        throw new IllegalStateException("Некорректный адрес APK");
+                        throw new IllegalStateException("Некорректное имя APK");
                     }
+                    if (!expectedSha.matches("(?i)[a-f0-9]{64}")) {
+                        throw new IllegalStateException("Некорректная SHA-256 APK");
+                    }
+                    activity.getSharedPreferences("mivix_updates", Context.MODE_PRIVATE)
+                        .edit().putLong(LAST_AUTO_CHECK, System.currentTimeMillis()).apply();
+
                     if (remote <= installedVersion()) {
-                        activity.runOnUiThread(new Runnable() {
-                            @Override public void run() {
-                                Sys.toast(activity, "У вас установлена последняя версия");
-                            }
-                        });
+                        if (!automatic) {
+                            activity.runOnUiThread(new Runnable() {
+                                @Override public void run() {
+                                    Sys.toast(activity, "У вас установлена последняя версия");
+                                }
+                            });
+                        }
                         return;
                     }
                     activity.runOnUiThread(new Runnable() {
                         @Override public void run() {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
                             new AlertDialog.Builder(activity)
                                 .setTitle("Доступно обновление")
                                 .setMessage(description)
                                 .setNegativeButton("Позже", null)
-                                .setPositiveButton("Установить", (dialog, which) -> download(apkName))
+                                .setPositiveButton("Установить", (dialog, which) -> download(apkName, expectedSha))
                                 .show();
                         }
                     });
                 } catch (final Exception e) {
-                    activity.runOnUiThread(new Runnable() {
-                        @Override public void run() {
-                            Sys.toast(activity, "Не удалось проверить обновления: " + safeMessage(e));
-                        }
-                    });
+                    if (!automatic) {
+                        activity.runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                Sys.toast(activity, "Не удалось проверить обновления: " + safeMessage(e));
+                            }
+                        });
+                    }
                 }
             }
         });
@@ -99,7 +126,7 @@ final class UpdateManager {
         return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
     }
 
-    private void download(final String apkName) {
+    private void download(final String apkName, final String expectedSha) {
         Sys.toast(activity, "Загружаем обновление…");
         WORKER.execute(new Runnable() {
             @Override public void run() {
@@ -121,6 +148,10 @@ final class UpdateManager {
                         c.disconnect();
                     }
                     if (target.length() < 1024) throw new IllegalStateException("Загруженный APK повреждён");
+                    String actualSha = sha256(target);
+                    if (!actualSha.equalsIgnoreCase(expectedSha)) {
+                        throw new SecurityException("SHA-256 APK не совпадает с сервером");
+                    }
                     activity.runOnUiThread(new Runnable() {
                         @Override public void run() {
                             install(target);
@@ -176,6 +207,18 @@ final class UpdateManager {
         } catch (Exception e) {
             Sys.toast(activity, "Не удалось запустить установку: " + safeMessage(e));
         }
+    }
+
+    private static String sha256(File file) throws Exception {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[16384];
+            int n;
+            while ((n = in.read(buffer)) != -1) digest.update(buffer, 0, n);
+        }
+        StringBuilder result = new StringBuilder(64);
+        for (byte b : digest.digest()) result.append(String.format(java.util.Locale.US, "%02x", b & 0xff));
+        return result.toString();
     }
 
     private static HttpsURLConnection open(String address) throws Exception {
