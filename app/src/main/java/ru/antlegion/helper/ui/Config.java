@@ -20,5 +20,9 @@ public final class Config {
     /** На текущем backend токен необязателен; включать его нужно одновременно с API_TOKEN на сервере. */
     public static final boolean AI_REQUIRE_TOKEN = false;
 
-    public static final String APP_NAME = "Ant Legion Helper";
+    /** Серверная проверка срока доступа. */
+    public static final String LICENSE_API_URL = "https://vi-mix.ru/api/access/verify";
+
+    public static final String APP_NAME = "VI-MIX";
+    public static final String SUPPORT_EMAIL = "valerahello1@gmail.com";
 }
