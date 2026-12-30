@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Связь с вашим ИИ-сервером: на него уходит сжатый кадр игры (на телефоне кадры не сохраняются) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Установка обновлений через системный установщик Android -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Запрос «не ограничивать работу в фоне» (по кнопке в настройках приложения) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
