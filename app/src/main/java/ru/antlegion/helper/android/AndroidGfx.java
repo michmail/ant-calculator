@@ -2,7 +2,7 @@ package ru.antlegion.helper.android;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.graphics.drawable.Drawable;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -81,7 +81,15 @@ public final class AndroidGfx implements Gfx {
     @Override
     public void appIcon(float x, float y, float size) {
         if (canvas == null || size <= 0f) return;
-        if (appIcon == null) appIcon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_winter);
+        if (appIcon == null) {
+            Drawable iconDrawable = context.getDrawable(R.drawable.ic_launcher_winter);
+            if (iconDrawable != null) {
+                appIcon = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+                Canvas iconCanvas = new Canvas(appIcon);
+                iconDrawable.setBounds(0, 0, 256, 256);
+                iconDrawable.draw(iconCanvas);
+            }
+        }
         rect.set(x, y, x + size, y + size);
         if (appIcon != null && !appIcon.isRecycled()) {
             path.reset();
