@@ -345,7 +345,6 @@ public class MainActivity extends Activity implements Shell.Platform {
         Sys.batterySettings(this);
     }
 
-    @Override
     public void checkUpdates() {
         if (updateManager != null) updateManager.check();
     }
@@ -391,6 +390,16 @@ public class MainActivity extends Activity implements Shell.Platform {
         } catch (RuntimeException ignored) {
         }
         view.invalidate();
+    }
+
+    @Override
+    public void captureSnapshot() {
+        ScreenCapture.snapshot(this, null, null, 250L);
+    }
+
+    @Override
+    public void captureDeleteSnapshots() {
+        ScreenCapture.cleanSnapshotsAsync(this);
     }
 
     @Override
