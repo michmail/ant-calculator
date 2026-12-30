@@ -1,4 +1,4 @@
-# MIVIX APK publishing and VPS updater
+# VI-MIX APK publishing and VPS updater
 
 ## GitHub build and release
 
