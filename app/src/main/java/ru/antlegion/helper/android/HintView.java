@@ -12,7 +12,6 @@ import java.util.List;
 
 import ru.antlegion.helper.ai.AiHelper;
 import ru.antlegion.helper.ai.AiHint;
-import ru.antlegion.helper.ai.AiTask;
 
 /**
  * Прозрачный слой поверх игры с метками ИИ-подсказок. Касания не перехватывает (окно с FLAG_NOT_TOUCHABLE): нажимать
@@ -42,7 +41,7 @@ final class HintView extends View {
     @Override
     protected void onDraw(Canvas c) {
         // во время перепроверки экрана прежняя обводка остаётся, чтобы не мигала
-        if (!ai.showing() && !(ai.busy() && (!ai.hints().isEmpty() || ai.message().length() > 0))) return;
+        if (!ai.showing() && !(ai.busy() && !ai.hints().isEmpty())) return;
         getLocationOnScreen(loc);
         c.save();
         c.translate(-loc[0], -loc[1]); // метки заданы в координатах экрана, а окно может начинаться не с (0, 0)
@@ -75,9 +74,7 @@ final class HintView extends View {
 
     private void draw(Canvas c, AiHint h) {
         int col = color(h);
-        if (h.cells != null && h.cells.length == 0 && h.source != null) {
-            tileFrame(c, h);
-        } else if (h.cells != null) {
+        if (h.cells != null) {
             outline(c, h, col);
         } else if (h.kind == AiHint.MOVE) {
             float dx = h.x2 - h.x, dy = h.y2 - h.y;
@@ -106,45 +103,32 @@ final class HintView extends View {
         }
     }
 
-    /**
-     * Маджонг: только рамка и номер, без заливки. Всё рисуется внутри плитки цветом 0xE040FB:
-     * экран захватывается вместе с метками, и распознаватель считает этот цвет частью плитки.
-     */
-    private void tileFrame(Canvas c, AiHint h) {
-        float[] r = h.source;
-        float line = Math.min(4f * d, r[2] * 0.07f);
-        RectF box = new RectF(r[0] + line / 2, r[1] + line / 2, r[0] + r[2] - line / 2, r[1] + r[3] - line / 2);
-        stroke.setStrokeWidth(line);
-        stroke.setColor(0xFFE040FB);
-        c.drawRoundRect(box, line, line, stroke);
-        float rad = r[2] * 0.11f;
+    /** Обводит место на поле по форме фигуры и саму фигуру в лотке. */
+    private void outline(Canvas c, AiHint h, int color) {
         fill.setStyle(Paint.Style.FILL);
-        fill.setColor(0xFFE040FB);
-        c.drawCircle(r[0] + rad, r[1] + rad, rad, fill);
-        text.setColor(0xFFFFFFFF);
-        text.setTextSize(rad * 1.5f);
-        c.drawText(String.valueOf(h.n), r[0] + rad, r[1] + rad * 1.5f, text);
+        fill.setColor(0x66000000 | (color & 0xFFFFFF));
+        for (float[] q : h.cells) c.drawRect(q[0], q[1], q[0] + q[2], q[1] + q[2], fill);
+        // сначала тёмная подложка, потом яркая линия; общие стороны соседних клеток не рисуются
+        for (int pass = 0; pass < 2; pass++) {
+            stroke.setStrokeWidth((pass == 0 ? 6f : 3f) * d);
+            stroke.setColor(pass == 0 ? 0xCC000000 : 0xFFFFFFFF);
+            for (float[] q : h.cells) {
+                float x = q[0], y = q[1], s = q[2];
+                if (!has(h, x, y - s, s)) c.drawLine(x, y, x + s, y, stroke);
+                if (!has(h, x, y + s, s)) c.drawLine(x, y + s, x + s, y + s, stroke);
+                if (!has(h, x - s, y, s)) c.drawLine(x, y, x, y + s, stroke);
+                if (!has(h, x + s, y, s)) c.drawLine(x + s, y, x + s, y + s, stroke);
+            }
+            if (h.source != null) {
+                float[] r = h.source;
+                c.drawRoundRect(new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]), 8f * d, 8f * d, stroke);
+            }
+        }
     }
 
-    /**
-     * Обводит клетки, куда поставить фигуру, и саму фигуру в лотке. Без заливки: экран захватывается вместе с метками,
-     * поэтому середина клетки и щели сетки должны оставаться чистыми, иначе распознаватель видит «занятые» клетки.
-     * Рамка клетки занимает полосу 15–21% от края.
-     */
-    private void outline(Canvas c, AiHint h, int color) {
-        stroke.setColor(color);
-        for (float[] q : h.cells) {
-            float x = q[0], y = q[1], s = q[2], in = s * .18f;
-            stroke.setStrokeWidth(s * .06f);
-            c.drawRect(x + in, y + in, x + s - in, y + s - in, stroke);
-        }
-        if (h.source != null) {
-            float[] r = h.source;
-            stroke.setStrokeWidth(3f * d);
-            // в «Блокбасте» блок сам бывает жёлтым — его обводим белым
-            if (ai.task == AiTask.BLOCKS) stroke.setColor(0xFFFFFFFF);
-            c.drawRoundRect(new RectF(r[0], r[1], r[0] + r[2], r[1] + r[3]), 8f * d, 8f * d, stroke);
-        }
+    private static boolean has(AiHint h, float x, float y, float s) {
+        for (float[] q : h.cells) if (Math.abs(q[0] - x) < s / 2 && Math.abs(q[1] - y) < s / 2) return true;
+        return false;
     }
 
     /** Плашка с пояснением сверху экрана. */

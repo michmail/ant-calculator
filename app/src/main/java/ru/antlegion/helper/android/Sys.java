@@ -27,7 +27,7 @@ final class Sys {
     static void copy(Context c, String text) {
         try {
             ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("VI-MIX", text));
+            cm.setPrimaryClip(ClipData.newPlainText("Ant Legion Helper", text));
         } catch (RuntimeException ignored) {
         }
     }

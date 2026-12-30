@@ -18,7 +18,7 @@ public class AntView extends View {
     private final AppCore core;
     private final Ui.Screen screen;
     private final Ui ui = new Ui();
-    private final AndroidGfx gfx;
+    private final AndroidGfx gfx = new AndroidGfx();
     private final float slop;
     private DragHost dragHost;
 
@@ -37,7 +37,6 @@ public class AntView extends View {
         super(context);
         this.core = core;
         this.screen = screen;
-        this.gfx = new AndroidGfx(context);
         this.slop = ViewConfiguration.get(context).getScaledTouchSlop();
         setFocusable(false);
         setFocusableInTouchMode(false);

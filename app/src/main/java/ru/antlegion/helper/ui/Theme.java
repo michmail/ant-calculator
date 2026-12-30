@@ -1,6 +1,6 @@
 package ru.antlegion.helper.ui;
 
-/** Палитра Ant Legion Helper: угольная основа, янтарь и тёплый светлый режим. */
+/** Палитра «Муравейник» (цвета взяты из theme.css сайта): тёмная и светлая. */
 public final class Theme {
     private Theme() {}
 
@@ -16,54 +16,25 @@ public final class Theme {
 
     public static void apply(boolean isDark) {
         dark = isDark;
-        // Основные цвета взяты из иконки приложения: янтарный фон и тёмный силуэт муравья.
-        AMBER = 0xFFE94B55;
-        AMBER_HI = 0xFFFFD477;
-        AMBER_LO = 0xFFB92E43;
-        AMBER_EDGE = 0xFF79BFE8;
-        ON_AMBER = 0xFF241018;
-        LEAF = 0xFF4A9CCB;
-        LEAF_HI = 0xFF9ADCF5;
-        CLAY = 0xFFC83B4C;
+        AMBER = 0xFFFFB21F; AMBER_HI = 0xFFFFC84A; AMBER_LO = 0xFFF28C00; AMBER_EDGE = 0xFFB45F00; ON_AMBER = 0xFF3A1D00;
+        LEAF = 0xFF3F8A1C; LEAF_HI = 0xFF62B333; CLAY = 0xFFC4501F;
         if (isDark) {
-            BG = 0xFF10151D;
-            PANEL = 0xFF18212D;
-            PANEL2 = 0xFF202D3B;
-            PANEL3 = 0xFF2A3B4B;
-            LINE = 0xFF3B5367;
-            LINE_STRONG = 0xFF8ACBEA;
-            INK = 0xFFF3F8FF;
-            INK2 = 0xFFD1E2F0;
-            MUTED = 0xFF9EB6C9;
-            LEAF_INK = 0xFF9FE4FF;
-            ACCENT_TEXT = 0xFFFFC66D;
-            WARN_TX = 0xFFFFC66D;
-            ST_READY_BG = 0xFF20351B;
-            ST_READY_TX = 0xFFB8E58A;
-            ST_TEST_BG = 0xFF3B2C12;
-            ST_TEST_TX = 0xFFFFD477;
-            ST_DEV_BG = 0xFF3C241A;
-            ST_DEV_TX = 0xFFFFB08A;
-            SCRIM = 0xC4000000;
+            BG = 0xFF1A120B; PANEL = 0xFF2A1D12; PANEL2 = 0xFF33241A; PANEL3 = 0xFF3D2C1D;
+            LINE = 0xFF4D3823; LINE_STRONG = 0xFF6E5130;
+            INK = 0xFFF8ECD2; INK2 = 0xFFE2D1AB; MUTED = 0xFFC4AE84;
+            LEAF_INK = 0xFF9BD15B; ACCENT_TEXT = 0xFFFFBF3F; WARN_TX = 0xFFFFBF3F;
+            ST_READY_BG = 0xFF223517; ST_READY_TX = 0xFFB6E47E;
+            ST_TEST_BG = 0xFF3B2B0B; ST_TEST_TX = 0xFFFFD36B;
+            ST_DEV_BG = 0xFF3D1F12; ST_DEV_TX = 0xFFFFAD88;
+            SCRIM = 0xB8000000;
         } else {
-            BG = 0xFFF1F8FD;
-            PANEL = 0xFFFFFFFF;
-            PANEL2 = 0xFFE3F2FA;
-            PANEL3 = 0xFFD5EAF5;
-            LINE = 0xFFC1D9E8;
-            LINE_STRONG = 0xFF75B8D8;
-            INK = 0xFF182B3B;
-            INK2 = 0xFF3D596D;
-            MUTED = 0xFF668397;
-            LEAF_INK = 0xFF28769B;
-            ACCENT_TEXT = 0xFFB0444F;
-            WARN_TX = 0xFF9A3D4B;
-            ST_READY_BG = 0xFFE6F3D9;
-            ST_READY_TX = 0xFF2A6418;
-            ST_TEST_BG = 0xFFFFEDC1;
-            ST_TEST_TX = 0xFF754400;
-            ST_DEV_BG = 0xFFFBE0D3;
-            ST_DEV_TX = 0xFF873A1A;
+            BG = 0xFFFBF3DF; PANEL = 0xFFFFFBF0; PANEL2 = 0xFFFFF0CC; PANEL3 = 0xFFF8E5B8;
+            LINE = 0xFFE5D09B; LINE_STRONG = 0xFFC9AA5C;
+            INK = 0xFF3B2812; INK2 = 0xFF5A4224; MUTED = 0xFF76593A;
+            LEAF_INK = 0xFF2C6A0E; ACCENT_TEXT = 0xFFB25800; WARN_TX = 0xFF9A5200;
+            ST_READY_BG = 0xFFE3F2D2; ST_READY_TX = 0xFF2A640D;
+            ST_TEST_BG = 0xFFFFEEBB; ST_TEST_TX = 0xFF7A4800;
+            ST_DEV_BG = 0xFFFDDCCD; ST_DEV_TX = 0xFF8C3210;
             SCRIM = 0x99301A00;
         }
     }
@@ -71,11 +42,11 @@ public final class Theme {
     /** Цвет текста для тона строки результата (CalcCore.TONE_*). */
     public static int tone(int tone) {
         switch (tone) {
-            case 1: return LEAF_INK;
-            case 2: return WARN_TX;
-            case 3: return dark ? 0xFFFF8A5C : CLAY;
-            case 4: return ACCENT_TEXT;
-            case 5: return MUTED;
+            case 1: return LEAF_INK;      // GOOD
+            case 2: return WARN_TX;       // WARN
+            case 3: return dark ? 0xFFFF8A5C : CLAY; // BAD
+            case 4: return ACCENT_TEXT;   // ACCENT
+            case 5: return MUTED;         // MUTED
             default: return INK;
         }
     }

@@ -35,7 +35,7 @@ public final class AppCore {
         public int bubbleAlpha = 62;
         public int panelAlpha = 95;
         /** Размер шарика, dp. */
-        public int bubbleSize = 48;
+        public int bubbleSize = 56;
         /** Положение шарика (dp от левого верхнего угла), -1 — по умолчанию. */
         public int bubbleX = -1, bubbleY = -1;
 
@@ -44,7 +44,7 @@ public final class AppCore {
             panelSize = clamp(parse(s.get("mod.panelSize", "1"), 1), 0, 2);
             bubbleAlpha = clamp(parse(s.get("mod.bubbleAlpha", "62"), 62), 25, 100);
             panelAlpha = clamp(parse(s.get("mod.panelAlpha", "95"), 95), 50, 100);
-            bubbleSize = clamp(parse(s.get("mod.bubbleSize", "48"), 48), 36, 64);
+            bubbleSize = clamp(parse(s.get("mod.bubbleSize", "56"), 56), 40, 80);
             bubbleX = parse(s.get("mod.bubbleX", "-1"), -1);
             bubbleY = parse(s.get("mod.bubbleY", "-1"), -1);
         }

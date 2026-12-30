@@ -31,9 +31,6 @@ public final class Shell implements Ui.Screen {
 
         void requestBatterySettings();
 
-        /** Проверить наличие обновления приложения. */
-        void checkUpdates();
-
         String version();
 
         /** Буфер обмена (для экспорта/импорта «Цветочной доски»). */
@@ -41,14 +38,19 @@ public final class Shell implements Ui.Screen {
 
         String pasteText();
 
-        /** Захват экрана: идёт ли он, запуск (системный запрос), остановка, состояние для показа. */
+        /** Захват экрана: идёт ли он, запуск (системный запрос), остановка, снимок в галерею, состояние для показа. */
         boolean captureRunning();
 
         void captureStart();
 
         void captureStop();
 
+        void captureSnapshot();
+
         String captureStatus();
+
+        /** Стереть все снимки экрана, сохранённые приложением. */
+        void captureDeleteSnapshots();
     }
 
     public static final int HOME = 0, CALC = 1, TETRA = 2, SETTINGS = 3, TRAP = 4, FLOWER = 5, AI = 6, SORT = 7, HEX = 8, AMBER = 9, LEGACY = 10, ADV = 11;
@@ -129,7 +131,7 @@ public final class Shell implements Ui.Screen {
 
     /** {название, категория, статус на сайте, описание, экран (0 — пока нет в приложении)} — как на главной странице сайта. */
     private static final String[][] TOOLS = {
-        {"Калькулятор постройки войск", "Продвинутый калькулятор", "Готово",
+        {"Калькулятор постройки войск", "Продвинутый калькулятор", "Тестирование",
             "Прокачивайте войска без лишних трат: калькулятор покажет ресурсы и ускорения для закрытия бафа на пне.", "1"},
         {"Мудрость муравьев: тетрамино", "Тактическая игра", "Готово",
             "Собирайте тетрамино, просчитывайте ходы и тренируйте тактическое мышление в коротких увлекательных партиях.", "2"},
@@ -170,9 +172,6 @@ public final class Shell implements Ui.Screen {
         if (overlay) {
             ui.fillRRect(0, 0, ui.W, ui.H, 18f, Theme.BG);
             ui.strokeRRect(0.75f, 0.75f, ui.W - 1.5f, ui.H - 1.5f, 18f, 1.5f, Theme.LINE_STRONG);
-            // Небольшие снежинки по краям панели — не перекрывают элементы и касания.
-            ui.text("❄", 7f, ui.H - 9f, 11f, true, Theme.LEAF_INK);
-            ui.text("✦", ui.W - 18f, ui.H - 9f, 10f, true, Theme.ACCENT_TEXT);
         } else {
             ui.fillRect(0, 0, ui.W, ui.H, Theme.BG);
         }
@@ -263,7 +262,8 @@ public final class Shell implements Ui.Screen {
         if (screen != HOME) {
             if (ui.btn(left, by, bs, bs, null, Icons.BACK, Ui.GHOST, on, false, Ui.T_BODY)) screen = HOME;
         } else {
-            ui.appIcon(left + 3f, HEADER_H / 2f - 17f, 34f);
+            ui.fillCircle(left + bs / 2f, HEADER_H / 2f, 17f, Theme.AMBER);
+            Icons.ant(ui, left + bs / 2f, HEADER_H / 2f, 26f, Theme.ON_AMBER);
         }
         left += bs + 4;
         float right = ui.W - 8f;
@@ -349,6 +349,7 @@ public final class Shell implements Ui.Screen {
         ui.cardEnd();
         if (!pf.isOverlay()) helpCard(ui);
         ui.label(CalcTexts.FOOTER_COPY, Ui.T_SMALL, true, Theme.MUTED);
+        ui.label("Версия " + pf.version() + ". Неофициальное приложение для игроков, не связано с разработчиками игры.", Ui.T_SMALL, false, Theme.MUTED);
         ui.space(20);
         ui.scrollEnd();
     }
@@ -377,9 +378,15 @@ public final class Shell implements Ui.Screen {
             if (ui.button("Включить захват", Icons.PLAY, Ui.PRIMARY, 48)) pf.captureStart();
             ui.hint("Android спросит разрешение — выберите «Весь экран». Игры с защитой от записи могут показывать чёрный кадр.");
         } else {
+            ui.row(1.2f, 1f);
+            ui.cell(0);
+            if (ui.button("Снимок в галерею", Ui.SECONDARY)) pf.captureSnapshot();
+            ui.cell(1);
             if (ui.button("Выключить", Ui.DANGER)) pf.captureStop();
+            ui.rowEnd();
         }
-        ui.hint("Приложение не сохраняет кадры: они читаются в памяти телефона.");
+        if (ui.button("Удалить сохранённые снимки", Ui.GHOST)) pf.captureDeleteSnapshots();
+        ui.hint("Снимки удаляются сами через сутки. ИИ-подсказки кадры на телефоне не сохраняют.");
         ui.cardEnd();
     }
 
@@ -394,7 +401,7 @@ public final class Shell implements Ui.Screen {
         } else {
             ui.body("Нажмите «МОД»: приложение свернётся, а поверх экрана появится полупрозрачный круглый шарик. Он остаётся поверх игры, "
                 + "а по касанию открывает все инструменты.");
-            if (ui.button("МОД", Icons.APP, Ui.PRIMARY, 64)) pf.modStart();
+            if (ui.button("МОД", Icons.ANT, Ui.PRIMARY, 64)) pf.modStart();
             if (!pf.overlayAllowed()) {
                 ui.label("Нужно разрешение «Поверх других приложений» — при первом нажатии откроются настройки телефона.",
                     Ui.T_SMALL, false, Theme.WARN_TX);
@@ -408,18 +415,11 @@ public final class Shell implements Ui.Screen {
         ui.heading("Если МОД пропадает в игре");
         ui.doc(new String[] {
             "- Не закрывайте уведомление «МОД работает» — оно держит шарик живым.",
-            "- Для VI-MIX в настройках телефона выберите батарею «Без ограничений» и разрешите работу в фоне и автозапуск.",
+            "- Для Ant Helper в настройках телефона выберите батарею «Без ограничений» и разрешите работу в фоне и автозапуск.",
             "- На Xiaomi, Huawei, Oppo, Samsung закрепите приложение в списке недавних (значок замка).",
-            "- Если шарик всё же пропал — откройте VI-MIX и снова нажмите «МОД».",
+            "- Если шарик всё же пропал — откройте Ant Helper и снова нажмите «МОД».",
         });
         if (ui.button("Настройки батареи", Ui.SECONDARY)) pf.requestBatterySettings();
-        ui.space(8);
-        ui.heading("Техническая поддержка");
-        ui.body("Если возникли вопросы или приложение работает неправильно — напишите нам на почту:");
-        ui.label(Config.SUPPORT_EMAIL, Ui.T_BODY, true, Theme.ACCENT_TEXT);
-        if (ui.button("Написать в поддержку", Ui.SECONDARY)) {
-            pf.openUrl("mailto:" + Config.SUPPORT_EMAIL + "?subject=VI-MIX%20-%20техническая%20поддержка");
-        }
         ui.cardEnd();
     }
 
@@ -442,9 +442,9 @@ public final class Shell implements Ui.Screen {
         ui.heading("Шарик");
         ui.label("Прозрачность шарика: " + (100 - st.bubbleAlpha) + "%", Ui.T_BODY, false, Theme.INK2);
         st.bubbleAlpha = 125 - Math.round(ui.slider("balpha", 125 - st.bubbleAlpha, 25, 100, 5));
-        ui.label("Размер платформы: " + st.bubbleSize, Ui.T_BODY, false, Theme.INK2);
-        st.bubbleSize = Math.round(ui.slider("bsize", st.bubbleSize, 36, 64, 2));
-        ui.hint("Всю платформу можно перетаскивать пальцем за любое место; положение запоминается. Касание без движения открывает меню.");
+        ui.label("Размер шарика: " + st.bubbleSize, Ui.T_BODY, false, Theme.INK2);
+        st.bubbleSize = Math.round(ui.slider("bsize", st.bubbleSize, 40, 80, 2));
+        ui.hint("Шарик можно перетаскивать пальцем; положение запоминается.");
         ui.cardEnd();
 
         ui.cardBegin();
@@ -457,12 +457,6 @@ public final class Shell implements Ui.Screen {
         ui.cardEnd();
 
         if (!pf.isOverlay()) {
-            ui.cardBegin();
-            ui.heading("Обновления");
-            ui.body("Проверить наличие новой версии VI-MIX и установить её через системный установщик Android.");
-            if (ui.button("Проверить обновления", Ui.PRIMARY)) pf.checkUpdates();
-            ui.cardEnd();
-
             ui.cardBegin();
             ui.heading("Разрешения");
             ui.label(pf.overlayAllowed() ? "«Поверх других приложений»: разрешено" : "«Поверх других приложений»: не разрешено",

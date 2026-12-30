@@ -16,8 +16,7 @@ final class AiBindings {
         final Handler main = new Handler(Looper.getMainLooper());
 
         // Локальное распознавание: кадры остаются на устройстве, сетевых запросов нет.
-        final LocalVisionBrain brain = new LocalVisionBrain();
-        core.ai.setBrain(brain);
+        core.ai.setBrain(new LocalVisionBrain());
 
         core.ai.setFrameSource(new FrameSource() {
             @Override
@@ -33,28 +32,31 @@ final class AiBindings {
             @Override
             public void grab(final FrameCallback cb) {
                 final ScreenCapture cap = ScreenCapture.get();
-                // Не скрываем окна поверх игры при каждом кадре: это вызывало заметное мигание
-                // панели и контуров. Берём актуальный кадр напрямую, не трогая видимость интерфейса.
-                cap.grabFresh(120L, new ScreenCapture.FrameListener() {
+                // шарик и панель не должны попасть в кадр: прячем, ждём перерисовку, берём кадр, возвращаем
+                OverlayService.setAutomationHidden(true);
+                main.postDelayed(new Runnable() {
                     @Override
-                    public void onFrame(final Bitmap b) {
-                        if (b == null) {
-                            cb.onFrame(null, 0, 0, 1f);
-                            return;
-                        }
-                        final int w = b.getWidth(), h = b.getHeight();
-                        brain.prepare(b, core.ai.task, new Runnable() {
-                            @Override public void run() {
-                                cb.onFrame(b, w, h, cap.scale()); // AiHelper сам переведёт в основной поток
+                    public void run() {
+                        cap.grabFresh(500L, new ScreenCapture.FrameListener() {
+                            @Override
+                            public void onFrame(Bitmap b) {
+                                OverlayService.setAutomationHidden(false);
+                                if (b == null) cb.onFrame(null, 0, 0, 1f);
+                                else cb.onFrame(b, b.getWidth(), b.getHeight(), cap.scale());
                             }
                         });
                     }
-                });
+                }, 150L);
             }
 
             @Override
             public void release(Object frame) {
-                if (frame instanceof Bitmap) ScreenCapture.get().reuse((Bitmap) frame);
+                if (frame instanceof Bitmap) {
+                    try {
+                        ((Bitmap) frame).recycle();
+                    } catch (RuntimeException ignored) {
+                    }
+                }
             }
         });
     }

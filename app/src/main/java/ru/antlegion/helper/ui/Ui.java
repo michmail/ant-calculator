@@ -30,7 +30,7 @@ public final class Ui {
     // ------------------------------------------------------------------ записанные команды рисования
 
     private static final int OP_CLIP = 1, OP_UNCLIP = 2, OP_RECT = 3, OP_RRECT = 4, OP_RRECTV = 5, OP_SRRECT = 6,
-        OP_CIRCLE = 7, OP_SCIRCLE = 8, OP_LINE = 9, OP_POLY = 10, OP_POLYLINE = 11, OP_TEXT = 12, OP_APP_ICON = 13;
+        OP_CIRCLE = 7, OP_SCIRCLE = 8, OP_LINE = 9, OP_POLY = 10, OP_POLYLINE = 11, OP_TEXT = 12;
 
     private static final class Op {
         int t;
@@ -137,7 +137,6 @@ public final class Ui {
                 case OP_POLY: out.polygon(o.pts, o.c1); break;
                 case OP_POLYLINE: out.polyline(o.pts, o.a, o.c1); break;
                 case OP_TEXT: out.text(o.s, o.a, o.b, o.c, o.bold, o.c1); break;
-                case OP_APP_ICON: out.appIcon(o.a, o.b, o.c); break;
                 default: break;
             }
         }
@@ -213,12 +212,6 @@ public final class Ui {
         Op o = op(OP_SRRECT);
         o.a = rx; o.b = ry; o.c = rw; o.d = rh; o.e = r; o.f = sw; o.c1 = c;
         return o;
-    }
-
-    public void appIcon(float rx, float ry, float size) {
-        Op o = op(OP_APP_ICON);
-        o.a = rx; o.b = ry; o.c = size;
-        emit(o);
     }
 
     public void fillRect(float rx, float ry, float rw, float rh, int c) {

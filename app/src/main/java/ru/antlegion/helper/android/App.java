@@ -21,7 +21,6 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        TestMode.initialize(this);
         // Если приложение упадёт, причина сохранится, а при следующем запуске скопируется в буфер обмена
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
@@ -30,7 +29,7 @@ public class App extends Application {
                 try {
                     StringWriter sw = new StringWriter();
                     e.printStackTrace(new PrintWriter(sw));
-                    String s = "VI-MIX " + Sys.version(App.this) + " / Android " + Build.VERSION.RELEASE
+                    String s = "Ant Helper " + Sys.version(App.this) + " / Android " + Build.VERSION.RELEASE
                         + " (API " + Build.VERSION.SDK_INT + ") / " + Build.MANUFACTURER + " " + Build.MODEL + "\n" + sw;
                     if (s.length() > 6000) s = s.substring(0, 6000);
                     getSharedPreferences("ant_helper", MODE_PRIVATE).edit().putString("crash.last", s).commit();

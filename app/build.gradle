@@ -6,31 +6,16 @@ android {
     namespace 'ru.antlegion.helper'
     compileSdk 34
 
-    // CI передаёт монотонный Android versionCode и публичный versionName.
-    // Локальная сборка сохраняет прежние значения по умолчанию.
-    def releaseCode = (project.findProperty('versionCode') ?: '78').toString().toInteger()
-    def releaseName = (project.findProperty('versionName') ?: '5.16.0').toString()
-
     defaultConfig {
         applicationId 'ru.antlegion.helper'
         minSdk 26
         targetSdk 34
-        versionCode releaseCode
-        versionName releaseName
-    }
-
-    signingConfigs {
-        release {
-            storeFile file(System.getenv("KEYSTORE_FILE") ?: "mivix-release.jks")
-            storePassword System.getenv("KEYSTORE_PASSWORD")
-            keyAlias System.getenv("KEY_ALIAS")
-            keyPassword System.getenv("KEY_PASSWORD")
-        }
+        versionCode 59
+        versionName '5.9.0'
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
             minifyEnabled false
         }
     }

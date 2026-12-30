@@ -89,6 +89,7 @@ final class CalcScreen {
 
         if (ui.button(CalcTexts.BTN_RESET, 0, Ui.GHOST, 44)) modal = M_CONF_RESET;
         ui.label(CalcTexts.FOOTER_COPY, Ui.T_SMALL, true, Theme.MUTED);
+        ui.label("Неофициальное приложение для игроков. Не связано с разработчиками игры.", Ui.T_SMALL, false, Theme.MUTED);
         ui.space(24);
     }
 

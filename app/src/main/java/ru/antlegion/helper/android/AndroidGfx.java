@@ -1,8 +1,5 @@
 package ru.antlegion.helper.android;
 
-import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.drawable.Drawable;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -11,7 +8,6 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 
-import ru.antlegion.helper.R;
 import ru.antlegion.helper.ui.Gfx;
 
 /**
@@ -20,8 +16,6 @@ import ru.antlegion.helper.ui.Gfx;
  */
 public final class AndroidGfx implements Gfx {
     private Canvas canvas;
-    private final Context context;
-    private Bitmap appIcon;
     private float density = 1f;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -30,8 +24,7 @@ public final class AndroidGfx implements Gfx {
     private final RectF rect = new RectF();
     private int saves;
 
-    public AndroidGfx(Context context) {
-        this.context = context.getApplicationContext();
+    public AndroidGfx() {
         fill.setStyle(Paint.Style.FILL);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
@@ -76,34 +69,6 @@ public final class AndroidGfx implements Gfx {
     @Override
     public void clipRect(float x, float y, float w, float h) {
         if (canvas != null) canvas.clipRect(x, y, x + w, y + h);
-    }
-
-    @Override
-    public void appIcon(float x, float y, float size) {
-        if (canvas == null || size <= 0f) return;
-        if (appIcon == null) {
-            Drawable iconDrawable = context.getDrawable(R.drawable.ic_launcher_winter);
-            if (iconDrawable != null) {
-                appIcon = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
-                Canvas iconCanvas = new Canvas(appIcon);
-                iconDrawable.setBounds(0, 0, 256, 256);
-                iconDrawable.draw(iconCanvas);
-            }
-        }
-        rect.set(x, y, x + size, y + size);
-        if (appIcon != null && !appIcon.isRecycled()) {
-            path.reset();
-            path.addRoundRect(rect, size * 0.22f, size * 0.22f, Path.Direction.CW);
-            canvas.save();
-            canvas.clipPath(path);
-            fill.setShader(null);
-            fill.setColor(0xFFFFFFFF);
-            canvas.drawBitmap(appIcon, null, rect, fill);
-            canvas.restore();
-        } else {
-            fill.setColor(0xFFFFB21F);
-            canvas.drawRoundRect(rect, size * 0.22f, size * 0.22f, fill);
-        }
     }
 
     @Override

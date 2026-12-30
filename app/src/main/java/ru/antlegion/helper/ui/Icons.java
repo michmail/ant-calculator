@@ -6,7 +6,7 @@ public final class Icons {
 
     public static final int PLAY = 1, PAUSE = 2, REPEAT = 3, PLUS = 4, MINUS = 5, CLOSE = 6, BACK = 7, GEAR = 8,
         HELP = 9, CHECK = 10, STAR = 11, BACKSPACE = 12, POWER = 13, EXPAND = 14, COLLAPSE = 15, HOME = 16,
-        ANT = 17, SHRINK = 18, NEW = 19, APP = 20;
+        ANT = 17, SHRINK = 18, NEW = 19;
 
     /** s — размер значка (сторона квадрата), (cx, cy) — центр. */
     public static void draw(Ui ui, int icon, float cx, float cy, float s, int c) {
@@ -115,9 +115,6 @@ public final class Icons {
                 break;
             case ANT:
                 ant(ui, cx, cy, s, c);
-                break;
-            case APP:
-                ui.appIcon(cx - s / 2f, cy - s / 2f, s);
                 break;
             default:
                 break;

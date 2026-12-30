@@ -15,10 +15,6 @@ public final class AiTask {
 
     public static final AiTask TETRA = new AiTask("tetra", "Тетрамино",
         "ИИ читает поле 9×9 и фигуры, выбирает лучший ход и показывает метками, куда перетащить каждую фигуру.", false);
-    public static final AiTask MAHJONG = new AiTask("mahjong", "Маджонг",
-        "Распознаёт рисунки плиток, слои и доступность; ищет последовательность сборки троек одинаковых плиток.", false);
-    public static final AiTask BLOCKS = new AiTask("blocks", "Блокбаст",
-        "Читает поле 8×10 и следующий ряд под ним и показывает, какой блок куда сдвинуть.", false);
     public static final AiTask CALC = new AiTask("calc", "Калькулятор войск",
         "ИИ считывает цифры с экрана, сравнивает варианты и показывает метками, что нажать.", true);
     public static final AiTask TRAP = new AiTask("trap", "Муравьи в ловушке",
@@ -38,7 +34,7 @@ public final class AiTask {
     public static final AiTask LEGACY = new AiTask("legacy", "Наследия",
         "ИИ читает названия ваших наследий с экрана игры, приложение отмечает их полученными и подсказывает, что добирать дальше.", false);
 
-    public static final AiTask[] ALL = {TETRA, MAHJONG, BLOCKS, CALC, TRAP, FLOWER, SORT, HEX, AMBER, LEGACY, ADV};
+    public static final AiTask[] ALL = {TETRA, CALC, TRAP, FLOWER, SORT, HEX, AMBER, LEGACY, ADV};
 
     public static AiTask byId(String id) {
         for (AiTask t : ALL) if (t.id.equals(id)) return t;

@@ -42,8 +42,6 @@ public final class SortCore {
     }
 
     static String key(String[] p) {
-        // Колбы взаимозаменяемы для поиска: сортировка убирает симметричные состояния.
-        // Сами узлы сохраняют исходный порядок, поэтому цепочка ходов остаётся привязана к полю.
         String[] q = p.clone();
         Arrays.sort(q);
         StringBuilder b = new StringBuilder();
