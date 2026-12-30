@@ -170,6 +170,9 @@ public final class Shell implements Ui.Screen {
         if (overlay) {
             ui.fillRRect(0, 0, ui.W, ui.H, 18f, Theme.BG);
             ui.strokeRRect(0.75f, 0.75f, ui.W - 1.5f, ui.H - 1.5f, 18f, 1.5f, Theme.LINE_STRONG);
+            // Небольшие снежинки по краям панели — не перекрывают элементы и касания.
+            ui.text("❄", 7f, ui.H - 9f, 11f, true, Theme.LEAF_INK);
+            ui.text("✦", ui.W - 18f, ui.H - 9f, 10f, true, Theme.ACCENT_TEXT);
         } else {
             ui.fillRect(0, 0, ui.W, ui.H, Theme.BG);
         }
