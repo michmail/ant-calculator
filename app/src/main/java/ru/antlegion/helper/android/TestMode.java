@@ -19,7 +19,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
-/** Серверная проверка персонального токена MIVIX. */
+/** Серверная проверка персонального токена VI-MIX. */
 public final class TestMode {
     private static final String PREFS = "mivix_license";
     private static final String TOKEN = "token";
@@ -55,7 +55,7 @@ public final class TestMode {
         final SharedPreferences p = prefs(activity);
         String token = p.getString(TOKEN, "");
         if (token.trim().isEmpty()) {
-            askToken(activity, onGranted, "Введите персональный токен доступа MIVIX.");
+            askToken(activity, onGranted, "Введите персональный токен доступа VI-MIX.");
             return;
         }
         verify(activity, token, new Result() {
@@ -84,7 +84,7 @@ public final class TestMode {
         final EditText input = new EditText(activity);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setHint("MIVIX-…");
+        input.setHint("VI-MIX-…");
         input.setPadding(36, 24, 36, 24);
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -94,7 +94,7 @@ public final class TestMode {
         layout.addView(description);
         layout.addView(input);
         new AlertDialog.Builder(activity)
-            .setTitle("Активация MIVIX")
+            .setTitle("Активация VI-MIX")
             .setView(layout)
             .setCancelable(false)
             .setPositiveButton("Проверить", (dialog, which) -> {
