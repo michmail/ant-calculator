@@ -157,7 +157,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         core.store.put("crash.last", "");
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("MIVIX: отчёт об ошибке", s));
+            cm.setPrimaryClip(ClipData.newPlainText("VI-MIX: отчёт об ошибке", s));
             Sys.toast(this, "Прошлый запуск завершился ошибкой. Отчёт скопирован — вставьте его в чат с Claude");
         } catch (RuntimeException ignored) {
         }
@@ -180,9 +180,9 @@ public class MainActivity extends Activity implements Shell.Platform {
                 }
                 if (confirmation != null) startActivity(confirmation);
             } else if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
-                Sys.toast(this, "MIVIX успешно обновлён");
+                Sys.toast(this, "VI-MIX успешно обновлён");
             } else if (status != android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED) {
-                Sys.toast(this, "Системный установщик не смог обновить MIVIX");
+                Sys.toast(this, "Системный установщик не смог обновить VI-MIX");
             }
         }
     }
@@ -254,7 +254,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         if (TestMode.isExpired() || expiredScreen) { showExpired(); return; }
         if (!Settings.canDrawOverlays(this)) {
             pendingStart = true;
-            Sys.toast(this, "Включите «Поверх других приложений» для MIVIX и вернитесь назад");
+            Sys.toast(this, "Включите «Поверх других приложений» для VI-MIX и вернитесь назад");
             Sys.overlayPermission(this);
             return;
         }
