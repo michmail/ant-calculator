@@ -2,7 +2,8 @@ package ru.antlegion.helper.android;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -58,7 +59,15 @@ public final class BubbleView extends View {
         super(context);
         this.core = core;
         slop = ViewConfiguration.get(context).getScaledTouchSlop() * 1.5f;
-        icon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_winter);
+        Drawable iconDrawable = context.getDrawable(R.drawable.ic_launcher_winter);
+        if (iconDrawable != null) {
+            icon = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+            Canvas iconCanvas = new Canvas(icon);
+            iconDrawable.setBounds(0, 0, 256, 256);
+            iconDrawable.draw(iconCanvas);
+        } else {
+            icon = null;
+        }
         setContentDescription("MIVIX — статус мода. Нажмите, чтобы открыть меню.");
         setFocusable(false);
         fill.setStyle(Paint.Style.FILL);
