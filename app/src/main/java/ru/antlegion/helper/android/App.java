@@ -30,7 +30,7 @@ public class App extends Application {
                 try {
                     StringWriter sw = new StringWriter();
                     e.printStackTrace(new PrintWriter(sw));
-                    String s = "MIVIX " + Sys.version(App.this) + " / Android " + Build.VERSION.RELEASE
+                    String s = "VI-MIX " + Sys.version(App.this) + " / Android " + Build.VERSION.RELEASE
                         + " (API " + Build.VERSION.SDK_INT + ") / " + Build.MANUFACTURER + " " + Build.MODEL + "\n" + sw;
                     if (s.length() > 6000) s = s.substring(0, 6000);
                     getSharedPreferences("ant_helper", MODE_PRIVATE).edit().putString("crash.last", s).commit();
