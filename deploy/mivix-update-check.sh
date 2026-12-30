@@ -38,7 +38,9 @@ APK_NAME="$(jq -er '.apk | strings' "$WORK_DIR/latest.json")"
 EXPECTED_SHA="$(jq -er '.sha256 | strings' "$WORK_DIR/latest.json")"
 
 [[ "$NEW_CODE" =~ ^[0-9]+$ ]] || { echo "[MIVIX] Некорректный versionCode" >&2; exit 1; }
-[[ "$TAG" == "mivix-v$NEW_CODE" ]] || { echo "[MIVIX] Тег и versionCode не совпадают" >&2; exit 1; }
+[[ "$VERSION_NAME" =~ ^1\.0\.([0-9]+)$ ]] || { echo "[MIVIX] Некорректная версия приложения" >&2; exit 1; }
+RELEASE_NUMBER="${BASH_REMATCH[1]}"
+[[ "$TAG" == "mivix-v$RELEASE_NUMBER" ]] || { echo "[MIVIX] Тег и версия приложения не совпадают" >&2; exit 1; }
 [[ "$APK_NAME" =~ ^mivix-[A-Za-z0-9._-]+\.apk$ ]] || { echo "[MIVIX] Некорректное имя APK" >&2; exit 1; }
 [[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "[MIVIX] Некорректная SHA-256" >&2; exit 1; }
 
