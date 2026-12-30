@@ -408,9 +408,9 @@ public final class Shell implements Ui.Screen {
         ui.heading("Если МОД пропадает в игре");
         ui.doc(new String[] {
             "- Не закрывайте уведомление «МОД работает» — оно держит шарик живым.",
-            "- Для MIVIX в настройках телефона выберите батарею «Без ограничений» и разрешите работу в фоне и автозапуск.",
+            "- Для VI-MIX в настройках телефона выберите батарею «Без ограничений» и разрешите работу в фоне и автозапуск.",
             "- На Xiaomi, Huawei, Oppo, Samsung закрепите приложение в списке недавних (значок замка).",
-            "- Если шарик всё же пропал — откройте MIVIX и снова нажмите «МОД».",
+            "- Если шарик всё же пропал — откройте VI-MIX и снова нажмите «МОД».",
         });
         if (ui.button("Настройки батареи", Ui.SECONDARY)) pf.requestBatterySettings();
         ui.space(8);
@@ -418,7 +418,7 @@ public final class Shell implements Ui.Screen {
         ui.body("Если возникли вопросы или приложение работает неправильно — напишите нам на почту:");
         ui.label(Config.SUPPORT_EMAIL, Ui.T_BODY, true, Theme.ACCENT_TEXT);
         if (ui.button("Написать в поддержку", Ui.SECONDARY)) {
-            pf.openUrl("mailto:" + Config.SUPPORT_EMAIL + "?subject=MIVIX%20-%20техническая%20поддержка");
+            pf.openUrl("mailto:" + Config.SUPPORT_EMAIL + "?subject=VI-MIX%20-%20техническая%20поддержка");
         }
         ui.cardEnd();
     }
@@ -459,7 +459,7 @@ public final class Shell implements Ui.Screen {
         if (!pf.isOverlay()) {
             ui.cardBegin();
             ui.heading("Обновления");
-            ui.body("Проверить наличие новой версии MIVIX и установить её через системный установщик Android.");
+            ui.body("Проверить наличие новой версии VI-MIX и установить её через системный установщик Android.");
             if (ui.button("Проверить обновления", Ui.PRIMARY)) pf.checkUpdates();
             ui.cardEnd();
 
