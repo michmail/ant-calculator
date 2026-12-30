@@ -23,6 +23,6 @@ public final class Config {
     /** Серверная проверка срока доступа. */
     public static final String LICENSE_API_URL = "https://vi-mix.ru/api/access/verify";
 
-    public static final String APP_NAME = "MIVIX";
+    public static final String APP_NAME = "VI-MIX";
     public static final String SUPPORT_EMAIL = "valerahello1@gmail.com";
 }
