@@ -58,7 +58,7 @@ public final class BubbleView extends View {
         super(context);
         this.core = core;
         slop = ViewConfiguration.get(context).getScaledTouchSlop() * 1.5f;
-        icon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_photo);
+        icon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_winter);
         setContentDescription("MIVIX — статус мода. Нажмите, чтобы открыть меню.");
         setFocusable(false);
         fill.setStyle(Paint.Style.FILL);
@@ -117,7 +117,7 @@ public final class BubbleView extends View {
         canvas.drawRoundRect(rect, radius, radius, fill);
         fill.setStyle(Paint.Style.STROKE);
         fill.setStrokeWidth(1.35f);
-        fill.setColor(0xD9D99543);
+        fill.setColor(0xD9A9E4FF);
         canvas.drawRoundRect(rect, radius, radius, fill);
         fill.setStyle(Paint.Style.FILL);
 
