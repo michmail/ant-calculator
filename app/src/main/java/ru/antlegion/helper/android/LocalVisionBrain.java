@@ -95,7 +95,7 @@ final class LocalVisionBrain implements LocalBrain {
                             ? AiDecision.waitAndLook("Ловушка: ищу поле 5×5 по профилю сайта.")
                             : AiDecision.waitAndLook("Поле ловушки 5×5 найдено. Сверяю состояние клеток и переключатель режима; пока не выдаю ход, чтобы не перепутать «Избегать» и «Создать».");
                     } else {
-                        result = AiDecision.waitAndLook("Профиль этого раздела MIVIX загружен; локальное чтение его игровых элементов ещё не прошло проверку.");
+                        result = AiDecision.waitAndLook("Профиль этого раздела VI-MIX загружен; локальное чтение его игровых элементов ещё не прошло проверку.");
                     }
                 } catch(Throwable e) {
                     result=AiDecision.error("Ошибка локального распознавания: "+e.getClass().getSimpleName());
