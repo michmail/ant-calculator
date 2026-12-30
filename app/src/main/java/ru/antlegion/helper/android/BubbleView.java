@@ -18,7 +18,7 @@ import android.view.ViewConfiguration;
 import ru.antlegion.helper.R;
 import ru.antlegion.helper.ui.AppCore;
 
-/** Компактный плавающий индикатор MIVIX: иконка и отдельная мигающая точка статуса. */
+/** Компактный плавающий индикатор VI-MIX: иконка и отдельная мигающая точка статуса. */
 public final class BubbleView extends View {
     private final AppCore core;
     private final float slop;
@@ -68,7 +68,7 @@ public final class BubbleView extends View {
         } else {
             icon = null;
         }
-        setContentDescription("MIVIX — статус мода. Нажмите, чтобы открыть меню.");
+        setContentDescription("VI-MIX — статус мода. Нажмите, чтобы открыть меню.");
         setFocusable(false);
         fill.setStyle(Paint.Style.FILL);
         text.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
