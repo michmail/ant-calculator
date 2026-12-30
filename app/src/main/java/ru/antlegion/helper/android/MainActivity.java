@@ -76,6 +76,7 @@ public class MainActivity extends Activity implements Shell.Platform {
         view = new AntView(this, core, shell);
         updateManager = new UpdateManager(this);
         setContentView(view);
+        updateManager.checkOnLaunch();
         applyBars();
         handleIntent(getIntent());
         deadlineHandler.removeCallbacks(deadlineWatch);
