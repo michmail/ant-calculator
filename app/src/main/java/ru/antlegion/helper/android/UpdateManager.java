@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** Безопасная проверка и установка обновлений MIVIX с собственного HTTPS-сервера. */
+/** Безопасная проверка и установка обновлений VI-MIX с собственного HTTPS-сервера. */
 final class UpdateManager {
     private static final String HOST = "vi-mix.ru";
     private static final String BASE = "https://" + HOST + "/updates/mivix/";
@@ -173,7 +173,7 @@ final class UpdateManager {
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(activity)
                 .setTitle("Разрешение на установку")
-                .setMessage("Разрешите MIVIX устанавливать обновления. После возврата приложение продолжит установку.")
+                .setMessage("Разрешите VI-MIX устанавливать обновления. После возврата приложение продолжит установку.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Открыть настройки", (dialog, which) -> {
                     Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -230,7 +230,7 @@ final class UpdateManager {
         c.setConnectTimeout(12000);
         c.setReadTimeout(20000);
         c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent", "MIVIX-Updater");
+        c.setRequestProperty("User-Agent", "VI-MIX-Updater");
         c.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
         c.setRequestProperty("Pragma", "no-cache");
         int code = c.getResponseCode();
