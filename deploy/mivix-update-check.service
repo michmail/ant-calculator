@@ -1,5 +1,5 @@
 [Unit]
-Description=MIVIX GitHub APK update check
+Description=VI-MIX GitHub APK update check
 After=network-online.target
 Wants=network-online.target
 
