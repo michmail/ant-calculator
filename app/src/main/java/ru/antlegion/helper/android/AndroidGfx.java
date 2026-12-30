@@ -81,7 +81,7 @@ public final class AndroidGfx implements Gfx {
     @Override
     public void appIcon(float x, float y, float size) {
         if (canvas == null || size <= 0f) return;
-        if (appIcon == null) appIcon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_photo);
+        if (appIcon == null) appIcon = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_launcher_winter);
         rect.set(x, y, x + size, y + size);
         if (appIcon != null && !appIcon.isRecycled()) {
             path.reset();
