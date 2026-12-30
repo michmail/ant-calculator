@@ -2,8 +2,9 @@ name: Сборка APK
 
 # Сборка только актуального состояния main: новые коммиты отменяют устаревшую сборку.
 concurrency:
-  group: mivix-apk-release
-  cancel-in-progress: false
+  # Отдельная очередь для каждой ветки; новый коммит отменяет устаревшую сборку этой же ветки.
+  group: mivix-apk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   workflow_dispatch:
