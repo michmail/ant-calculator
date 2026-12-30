@@ -102,7 +102,7 @@ public final class CalcTexts {
     public static final String SUPPORT_TEXT = "Нашли ошибку или есть идея, как улучшить калькулятор?";
     public static final String SUPPORT_CHAT = "Чат — скоро";
     public static final String SUPPORT_DONATE = "Поддержать — скоро";
-    public static final String FOOTER_COPY = "MIVIX 2026–2027";
+    public static final String FOOTER_COPY = "VI-MIX 2026–2027";
 
     // ---------------------------------------------------------------- окно «Инструкция»
     public static final String INSTRUCTION_TITLE = "Как пользоваться калькулятором";
