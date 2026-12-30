@@ -1,9 +1,9 @@
 name: Сборка APK
 
-# Последовательная нумерация и публикация релизов без гонок между сборками.
+# Сборка только актуального состояния main: новые коммиты отменяют устаревшую сборку.
 concurrency:
   group: mivix-apk-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   workflow_dispatch:
