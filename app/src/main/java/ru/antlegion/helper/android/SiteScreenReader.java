@@ -210,12 +210,53 @@ final class SiteScreenReader {
         return rows == 1;
     }
 
+    /**
+     * Красное мигание на последнем ходу: часть кадров читается плохо или никак, а поле на них то же самое.
+     * held — поле, которому сейчас верим; chosen — по нему посчитать ход для текущего кадра.
+     */
+    private static BlockBlastVision.Reading held, chosen;
+    /** Отпечатки последних красных кадров: новому полю среди мигания верим, когда оно прочиталось дважды. */
+    private static final long[] redSeen = new long[6];
+    private static int redCount, redRecently, unsure;
+
+    /** true — этот кадр пропустить и оставить прежнее поле вместе с подсказкой. */
+    private static boolean skip(BlockBlastVision.Reading now) {
+        if (now != null && now.tinted) redRecently = 12;
+        else if (redRecently > 0) redRecently--;
+        if (held == null) return false;
+        // сколько таких кадров подряд можно пропустить: без мигания это один случайный кадр
+        int patience = redRecently > 0 ? 12 : 1;
+        if (now == null) return unsure++ < patience;
+        if (redRecently == 0) return false;
+        if (now.moving || now.tint > .7f) return unsure++ < patience;
+        if (!now.tinted) return false;
+        boolean same = java.util.Arrays.equals(now.rows, held.rows);
+        // те же блоки: полоски под красным слоем могут пропадать, подсказку из-за этого не меняем
+        if (same && (now.next == 0 || now.tint >= .2f)) {
+            unsure = 0;
+            return true;
+        }
+        if (same || now.tint < .2f) return false;
+        long print = hash(now);
+        for (long seen : redSeen) if (seen == print) return false;
+        redSeen[redCount++ % redSeen.length] = print;
+        return unsure++ < patience;
+    }
+
     /** Отпечаток поля «Блокбаста»: меняется, только когда меняются блоки или полоски. */
     static synchronized Long blocksState(Bitmap image) {
         BlockBlastVision.Reading now = BlockBlastVision.peek(pixels(image), image.getWidth(), image.getHeight());
         BlockBlastVision.Reading was = shownBlocks;
+        chosen = null;
+        if (skip(now)) {
+            outdated = false;
+            lost = 0;
+            chosen = held;
+            return Long.valueOf(hash(held));
+        }
         if (now == null) {
             outdated = true;
+            held = null;
             return lost();
         }
         lost = 0;
@@ -237,14 +278,18 @@ final class SiteScreenReader {
             }
             if (time - dragSince < 2000) {
                 outdated = false;
+                chosen = was;
                 return Long.valueOf(hash(was));
             }
         }
+        unsure = 0;
+        held = chosen = now;
         return Long.valueOf(print);
     }
 
     static synchronized AiDecision blocks(Bitmap image) {
-        BlockBlastVision.Reading r = BlockBlastVision.read(pixels(image), image.getWidth(), image.getHeight());
+        BlockBlastVision.Reading r = chosen != null ? chosen
+            : BlockBlastVision.read(pixels(image), image.getWidth(), image.getHeight());
         // «блоки падают» второй раз подряд на той же позиции — это уже не анимация, подсказываем как есть
         boolean anyway = r != null && fallingPrint == hash(r);
         AiDecision d = BlockBlastVision.decide(r, anyway);
