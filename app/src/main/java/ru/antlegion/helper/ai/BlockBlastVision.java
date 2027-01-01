@@ -20,6 +20,8 @@ public final class BlockBlastVision {
         public int next;
         /** Экран залит красным (игра предупреждает, что поле почти полное). */
         public boolean tinted;
+        /** Насколько сильно залит: 0 — чисто, 1 — сплошной красный. */
+        public float tint;
         /** Блоки стоят не по клеткам: кадр снят посреди подъёма или падения. */
         public boolean moving;
         /** Цвет клетки 0xRRGGBB (для названия блока). */
@@ -435,6 +437,7 @@ public final class BlockBlastVision {
             int er = light ? LIGHT_R : EMPTY_R, eg = light ? LIGHT_G : EMPTY_G, eb = light ? LIGHT_B : EMPTY_B;
             float keep = Math.max(.2f, Math.min(1f, (e >> 8 & 255) / (float) eg));
             float addR = (e >> 16 & 255) - er * keep, addG = (e >> 8 & 255) - eg * keep, addB = (e & 255) - eb * keep;
+            r.tint += Math.max(1 - (e >> 8 & 255) / (float) eg, addR / 255f) / W;
             int from = col == 0 ? x0 : Math.max(x0, (int) (r.left + col * r.cell));
             int to = col == W - 1 ? x1 : Math.min(x1, (int) (r.left + (col + 1) * r.cell));
             for (int y = y0; y < y1; y++) {
